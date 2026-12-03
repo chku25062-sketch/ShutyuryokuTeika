@@ -3,8 +3,12 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { CheckCircle2, Clock, AlertCircle, ArrowLeft } from "lucide-react";
-import { saveSession } from "@/lib/storage";
-import { calculatePerformanceScore, getFeedbackForScore } from "@/lib/score";
+import { saveSession, getUserProfile } from "@/lib/storage";
+import {
+  calculatePerformanceScore,
+  calculateTimeStability,
+  getFeedbackForScore,
+} from "@/lib/score";
 import { FeedbackMessage } from "@/types";
 
 interface Question {
@@ -91,7 +95,9 @@ export default function TestPage() {
     setFeedback(fb);
     setIsFinished(true);
 
-    // LocalStorageへ自動保存
+    // LocalStorageへ自動保存（クイック計測枠）
+    const stability = calculateTimeStability(times);
+    const profile = getUserProfile();
     saveSession({
       totalScore: computedTotal,
       subScores: {
@@ -101,7 +107,17 @@ export default function TestPage() {
         reading: computedTotal,
       },
       contextTag: "normal",
+      userCategory: profile?.userCategory,
       feedbackType: fb.type,
+      testMode: "quick",
+      durationSec: Math.max(1, Math.round(totalTime)),
+      metrics: {
+        accuracyRate: Math.round(accuracy),
+        avgResponseSec: Math.round(averageSec * 10) / 10,
+        responseTimeSd: stability.sd,
+        responseTimeCv: stability.cv,
+        stabilityLevel: stability.level,
+      },
     });
   };
 

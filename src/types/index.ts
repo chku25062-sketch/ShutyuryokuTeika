@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+// 測定ロジックバージョン（仕様変更時に統計を汚染しないための分別キー）
+export const CURRENT_TEST_VERSION = "2.0";
+export const LEGACY_TEST_VERSION = "1.0";
+
 // ユーザー分類
 export const UserCategorySchema = z.enum([
   "university_student",
@@ -9,6 +13,22 @@ export const UserCategorySchema = z.enum([
   "other",
 ]);
 export type UserCategory = z.infer<typeof UserCategorySchema>;
+
+export const USER_CATEGORY_LABELS: Record<UserCategory, string> = {
+  university_student: "大学生",
+  graduate_student: "大学院生",
+  high_school_student: "高校生",
+  working_adult: "社会人",
+  other: "その他",
+};
+
+// ローカルユーザープロフィール
+export const UserProfileSchema = z.object({
+  displayName: z.string().trim().min(1).max(30),
+  userCategory: UserCategorySchema,
+  updatedAt: z.string().datetime(),
+});
+export type UserProfile = z.infer<typeof UserProfileSchema>;
 
 // 計測環境タグ
 export const ContextTagSchema = z.enum([
@@ -21,6 +41,21 @@ export const ContextTagSchema = z.enum([
 ]);
 export type ContextTag = z.infer<typeof ContextTagSchema>;
 
+// ローカル動作設定（匿名統計協力オプトイン等）
+export const LocalSettingsSchema = z.object({
+  anonymousStatsOptIn: z.boolean().default(true),
+  updatedAt: z.string().datetime(),
+});
+export type LocalSettings = z.infer<typeof LocalSettingsSchema>;
+
+// テストモード（第9回クイック計測 / 第10回4種総合テスト）
+export const TestModeSchema = z.enum(["quick", "comprehensive"]);
+export type TestMode = z.infer<typeof TestModeSchema>;
+
+// 集中の安定度レベル（変動係数CVに基づく）
+export const StabilityLevelSchema = z.enum(["stable", "moderate", "unstable"]);
+export type StabilityLevel = z.infer<typeof StabilityLevelSchema>;
+
 // 4種テストの各結果
 export const SubTestScoreSchema = z.object({
   memory: z.number().min(0).max(100),
@@ -29,6 +64,18 @@ export const SubTestScoreSchema = z.object({
   reading: z.number().min(0).max(100),
 });
 export type SubTestScore = z.infer<typeof SubTestScoreSchema>;
+
+export type SubTestKey = keyof SubTestScore;
+
+// 計測詳細メトリクス
+export const SessionMetricsSchema = z.object({
+  accuracyRate: z.number().min(0).max(100),
+  avgResponseSec: z.number().min(0),
+  responseTimeSd: z.number().min(0),
+  responseTimeCv: z.number().min(0),
+  stabilityLevel: StabilityLevelSchema,
+});
+export type SessionMetrics = z.infer<typeof SessionMetricsSchema>;
 
 // アクションフィードバック種別
 export type FeedbackType = "high" | "medium" | "low";
@@ -39,7 +86,20 @@ export interface FeedbackMessage {
   actionAdvice: string;
 }
 
-// 測定セッション記録
+export interface StabilityFeedback {
+  level: StabilityLevel;
+  label: string;
+  description: string;
+}
+
+export interface AbilityBalanceSummary {
+  strongest: SubTestKey;
+  weakest: SubTestKey;
+  spread: number;
+  comment: string;
+}
+
+// 測定セッション記録（第9回データとの後方互換性を維持）
 export const TestSessionRecordSchema = z.object({
   id: z.string().uuid(),
   createdAt: z.string().datetime(),
@@ -48,5 +108,73 @@ export const TestSessionRecordSchema = z.object({
   contextTag: ContextTagSchema.default("normal"),
   userCategory: UserCategorySchema.optional(),
   feedbackType: z.enum(["high", "medium", "low"]),
+  testMode: TestModeSchema.optional(),
+  testVersion: z.string().optional(),
+  synced: z.boolean().optional(),
+  durationSec: z.number().min(0).optional(),
+  metrics: SessionMetricsSchema.optional(),
 });
 export type TestSessionRecord = z.infer<typeof TestSessionRecordSchema>;
+
+// --- 4種総合テスト用 問題・結果型定義 ---
+
+export interface VocabPair {
+  id: string;
+  word: string;
+  partOfSpeech: string;
+  meaning: string;
+}
+
+export interface MemoryQuestion {
+  id: string;
+  pairs: VocabPair[]; // 記憶フェーズで表示する3組の英単語ペア
+  targetWord: string; // 出題される英単語
+  targetPartOfSpeech: string;
+  correctMeaning: string;
+  options: string[]; // 4択（同時提示ペアの取り違えトラップ含む）
+  correctIndex: number;
+  displayDurationMs: number;
+}
+
+export type CalculationKind = "arithmetic" | "derivative" | "integral";
+
+export interface CalculationQuestion {
+  id: string;
+  kind: CalculationKind;
+  prompt: string; // 設問文（例：次の計算をせよ / 微分係数 f'(2) を求めよ / 定積分を求めよ）
+  expression: string; // 表示数式
+  answer: number;
+  options: number[];
+}
+
+export interface TypingWordItem {
+  word: string;
+  meaning: string;
+}
+
+export interface TypingQuestion {
+  id: string;
+  words: TypingWordItem[];
+  text: string; // スペース区切りの小文字英単語列
+  charCount: number;
+}
+
+export interface ReadingQuestion {
+  id: string;
+  templateId: string;
+  category: string; // 例：認知科学、学習論、情報社会
+  title: string;
+  paragraphs: string[]; // 2〜3段落の本格エッセイ本文
+  question: string;
+  options: string[];
+  correctIndex: number;
+}
+
+export interface PartResult {
+  part: SubTestKey;
+  score: number;
+  accuracyRate: number; // 0〜100
+  responseTimesSec: number[];
+  totalQuestions: number;
+  correctUnits: number;
+}

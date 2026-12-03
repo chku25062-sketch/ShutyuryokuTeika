@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Activity } from "lucide-react";
+import { HeaderNav } from "@/components/HeaderNav";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -18,19 +19,15 @@ export default function RootLayout({
       <body className="antialiased font-sans">
         <div className="min-h-screen flex flex-col">
           <header className="border-b border-gray-200 dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur sticky top-0 z-50">
-            <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
-              <Link href="/" className="font-bold text-lg flex items-center gap-2">
+            <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+              <Link
+                href="/"
+                className="font-bold text-base sm:text-lg flex items-center gap-1.5 sm:gap-2 flex-shrink-0"
+              >
                 <Activity className="w-5 h-5 text-blue-600 dark:text-blue-400" />
                 <span>集中力低下観察</span>
               </Link>
-              <nav className="flex items-center gap-4 text-sm font-medium text-gray-600 dark:text-gray-400">
-                <Link href="/" className="hover:text-black dark:hover:text-white transition">
-                  ホーム
-                </Link>
-                <Link href="/history" className="hover:text-black dark:hover:text-white transition">
-                  履歴
-                </Link>
-              </nav>
+              <HeaderNav />
             </div>
           </header>
           <main className="flex-1 max-w-2xl w-full mx-auto p-4 sm:p-6">

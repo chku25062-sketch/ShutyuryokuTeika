@@ -2,37 +2,130 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Play, History, Info, CheckCircle2, AlertCircle, Clock } from "lucide-react";
-import { getLatestSession } from "@/lib/storage";
-import { getFeedbackForScore } from "@/lib/score";
-import { TestSessionRecord } from "@/types";
+import {
+  Play,
+  Zap,
+  History,
+  Info,
+  CheckCircle2,
+  AlertCircle,
+  Clock,
+  Activity,
+  User,
+  ChevronRight,
+} from "lucide-react";
+import {
+  getAllSessions,
+  getLatestCurrentVersionSession,
+  getUserProfile,
+} from "@/lib/storage";
+import {
+  getFeedbackForScore,
+  getStabilityFeedback,
+  SUB_TEST_LABELS,
+} from "@/lib/score";
+import {
+  CURRENT_TEST_VERSION,
+  SubTestKey,
+  TestSessionRecord,
+  UserProfile,
+  USER_CATEGORY_LABELS,
+} from "@/types";
+
+const SUB_TEST_KEYS: SubTestKey[] = [
+  "memory",
+  "calculation",
+  "typing",
+  "reading",
+];
 
 export default function HomePage() {
-  const [latestSession, setLatestSession] = useState<TestSessionRecord | null>(null);
+  const [latestSession, setLatestSession] = useState<TestSessionRecord | null>(
+    null
+  );
+  const [hasLegacyOnly, setHasLegacyOnly] = useState(false);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
-    setLatestSession(getLatestSession());
+    const currentLatest = getLatestCurrentVersionSession();
+    setLatestSession(currentLatest);
+    if (!currentLatest && getAllSessions().length > 0) {
+      setHasLegacyOnly(true);
+    }
+    setProfile(getUserProfile());
   }, []);
 
   if (!mounted) {
-    return (
-      <div className="py-12 text-center text-gray-400">
-        読み込み中...
-      </div>
-    );
+    return <div className="py-12 text-center text-gray-400">読み込み中...</div>;
   }
 
-  const feedback = latestSession ? getFeedbackForScore(latestSession.totalScore) : null;
+  const feedback = latestSession
+    ? getFeedbackForScore(latestSession.totalScore)
+    : null;
+  const isComprehensive = latestSession?.testMode === "comprehensive";
+  const stability = latestSession?.metrics
+    ? getStabilityFeedback(latestSession.metrics.stabilityLevel)
+    : null;
 
   return (
     <div className="space-y-6">
+      {/* ローカルプロフィールバー */}
+      <Link
+        href="/profile"
+        className="flex items-center justify-between px-4 py-3 rounded-xl bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 hover:border-blue-400 dark:hover:border-blue-600 transition text-sm"
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center flex-shrink-0">
+            <User className="w-4 h-4" />
+          </div>
+          {profile ? (
+            <div className="truncate">
+              <span className="font-semibold text-gray-800 dark:text-gray-100">
+                {profile.displayName}
+              </span>
+              <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
+                {USER_CATEGORY_LABELS[profile.userCategory]}
+              </span>
+            </div>
+          ) : (
+            <div className="truncate">
+              <span className="font-medium text-gray-700 dark:text-gray-200">
+                プロフィール未設定
+              </span>
+              <span className="ml-2 text-xs text-gray-400">
+                タップして表示名・属性を設定
+              </span>
+            </div>
+          )}
+        </div>
+        <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />
+      </Link>
+
       {/* ヒーローカード / 最新ステータス */}
       <section className="bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 rounded-2xl p-6 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">
-          現在のコンディション
-        </h2>
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+            現在のコンディション
+          </h2>
+          {latestSession && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300">
+                v{CURRENT_TEST_VERSION}
+              </span>
+              <span
+                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                  isComprehensive
+                    ? "bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300"
+                    : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300"
+                }`}
+              >
+                {isComprehensive ? "4種総合" : "クイック"}
+              </span>
+            </div>
+          )}
+        </div>
 
         {latestSession && feedback ? (
           <div className="space-y-4">
@@ -44,7 +137,11 @@ export default function HomePage() {
                 <span className="text-lg text-gray-500 ml-1">/ 100</span>
               </div>
               <span className="text-xs text-gray-400">
-                最終計測: {new Date(latestSession.createdAt).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}
+                最終計測:{" "}
+                {new Date(latestSession.createdAt).toLocaleTimeString("ja-JP", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
               </span>
             </div>
 
@@ -62,14 +159,48 @@ export default function HomePage() {
               />
             </div>
 
+            {/* 4種総合テストの場合は能力別内訳を表示 */}
+            {isComprehensive && (
+              <div className="grid grid-cols-4 gap-2 pt-1">
+                {SUB_TEST_KEYS.map((key) => (
+                  <div
+                    key={key}
+                    className="p-2 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-700/60 text-center"
+                  >
+                    <div className="text-[10px] text-gray-400 truncate">
+                      {SUB_TEST_LABELS[key]}
+                    </div>
+                    <div className="text-sm font-bold text-gray-800 dark:text-gray-200">
+                      {latestSession.subScores[key]}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* 集中の安定度サブ指標 */}
+            {stability && (
+              <div className="flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-700/60">
+                <span className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400">
+                  <Activity className="w-3.5 h-3.5 text-blue-500" />
+                  <span>集中の安定度</span>
+                </span>
+                <span className="font-semibold text-gray-700 dark:text-gray-200">
+                  {stability.label}
+                </span>
+              </div>
+            )}
+
             {/* フィードバックカード */}
-            <div className={`p-4 rounded-xl border flex items-start gap-3 ${
-              feedback.type === "high"
-                ? "bg-green-50 dark:bg-green-950/30 border-green-200 dark:border-green-800 text-green-900 dark:text-green-300"
-                : feedback.type === "medium"
-                ? "bg-yellow-50 dark:bg-yellow-950/30 border-yellow-200 dark:border-yellow-800 text-yellow-900 dark:text-yellow-300"
-                : "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800 text-red-900 dark:text-red-300"
-            }`}>
+            <div
+              className={`p-4 rounded-xl border flex items-start gap-3 ${
+                feedback.type === "high"
+                  ? "bg-green-50 dark:bg-green-950/30 border-green-200 dark:border-green-800 text-green-900 dark:text-green-300"
+                  : feedback.type === "medium"
+                  ? "bg-yellow-50 dark:bg-yellow-950/30 border-yellow-200 dark:border-yellow-800 text-yellow-900 dark:text-yellow-300"
+                  : "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800 text-red-900 dark:text-red-300"
+              }`}
+            >
               <div className="mt-0.5 flex-shrink-0">
                 {feedback.type === "high" ? (
                   <CheckCircle2 className="w-5 h-5 text-green-600 dark:text-green-400" />
@@ -81,49 +212,66 @@ export default function HomePage() {
               </div>
               <div className="space-y-0.5">
                 <div className="font-bold text-base">{feedback.title}</div>
-                <div className="text-sm leading-relaxed">{feedback.actionAdvice}</div>
+                <div className="text-sm leading-relaxed">
+                  {feedback.actionAdvice}
+                </div>
               </div>
             </div>
           </div>
         ) : (
           <div className="py-6 text-center space-y-2">
             <p className="text-gray-600 dark:text-gray-300 font-medium">
-              まだ集中力の計測記録がありません
+              {hasLegacyOnly
+                ? `現行バージョン（v${CURRENT_TEST_VERSION}）の計測記録がまだありません`
+                : "まだ集中力の計測記録がありません"}
             </p>
             <p className="text-xs text-gray-400">
-              まずは約15秒の簡易テストを受けて、今の状態をチェックしてみましょう。
+              {hasLegacyOnly
+                ? "測定基準の統一のため、旧バージョンの記録はコンディションへ反映されません（履歴画面から閲覧可能です）。"
+                : "まずは4種総合テスト（全10問・約2分半〜4分）で、今の集中状態をチェックしてみましょう。"}
             </p>
           </div>
         )}
       </section>
 
-      {/* アクションボタン */}
+      {/* アクションボタン（第10回：4種総合テスト ／ 第9回：クイック計測の別枠構成） */}
       <div className="flex flex-col gap-3">
         <Link
-          href="/test"
-          className="w-full py-4 px-6 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-center shadow transition flex items-center justify-center gap-2 text-lg"
+          href="/test/comprehensive"
+          className="w-full py-4 px-6 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-center shadow transition flex items-center justify-center gap-2 text-base sm:text-lg"
         >
           <Play className="w-5 h-5" />
-          <span>集中力を計測する（簡易テスト）</span>
+          <span>4種総合テストで計測する（全10問）</span>
         </Link>
-        <Link
-          href="/history"
-          className="w-full py-3 px-6 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium rounded-xl text-center transition text-sm flex items-center justify-center gap-2"
-        >
-          <History className="w-4 h-4" />
-          <span>過去の履歴を見る</span>
-        </Link>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <Link
+            href="/test"
+            className="w-full py-3 px-4 bg-white hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 font-semibold rounded-xl text-center transition text-sm flex items-center justify-center gap-2"
+          >
+            <Zap className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <span>クイック計測（計算5問）</span>
+          </Link>
+
+          <Link
+            href="/history"
+            className="w-full py-3 px-4 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium rounded-xl text-center transition text-sm flex items-center justify-center gap-2"
+          >
+            <History className="w-4 h-4" />
+            <span>過去の履歴を見る</span>
+          </Link>
+        </div>
       </div>
 
-      {/* 第9回スライスの説明カード */}
+      {/* 第10回スライスの説明カード */}
       <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-xs text-gray-500 flex items-start gap-2.5">
         <Info className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
         <div className="space-y-0.5">
           <p className="font-semibold text-gray-700 dark:text-gray-300">
-            第9回スライス（最小開通版）
+            第10回スライス（4種総合テスト対応版）
           </p>
           <p>
-            完全オフラインで動作します。テスト受検、スコア算出、ローカル保存（LocalStorage）、結果表示の一連の流れが開通しています。
+            完全オフラインで動作します。短期暗記・計算・タイピング・文章読解の4分野から集中力スコアと回答時間の安定度を計測し、端末ローカルに保存します。
           </p>
         </div>
       </div>

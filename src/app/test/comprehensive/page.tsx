@@ -1,0 +1,489 @@
+"use client";
+
+import { useState, useEffect, useRef, useCallback } from "react";
+import Link from "next/link";
+import {
+  Brain,
+  Calculator,
+  Keyboard,
+  BookOpen,
+  Play,
+  ArrowRight,
+  ArrowLeft,
+} from "lucide-react";
+import {
+  MemoryQuestion,
+  CalculationQuestion,
+  TypingQuestion,
+  ReadingQuestion,
+  PartResult,
+  SubTestKey,
+  SubTestScore,
+  SessionMetrics,
+  FeedbackMessage,
+} from "@/types";
+import { generateMemoryQuestions } from "@/lib/generators/memory";
+import { generateCalculationQuestions } from "@/lib/generators/calculation";
+import { generateTypingQuestions } from "@/lib/generators/typing";
+import { generateReadingQuestions } from "@/lib/generators/reading";
+import {
+  calculateTotalScore,
+  calculateNormalizedStability,
+  getFeedbackForScore,
+} from "@/lib/score";
+import {
+  saveSession,
+  getUserProfile,
+  getSeenReadingTemplateIds,
+  recordSeenReadingTemplateIds,
+} from "@/lib/storage";
+import { MemoryPart } from "@/components/test/MemoryPart";
+import { CalculationPart } from "@/components/test/CalculationPart";
+import { TypingPart } from "@/components/test/TypingPart";
+import { ReadingPart } from "@/components/test/ReadingPart";
+import { TestResultView } from "@/components/test/TestResultView";
+
+type Stage = "intro" | "intermission" | "active" | "result";
+
+interface PartMeta {
+  key: SubTestKey;
+  title: string;
+  count: number;
+  offset: number;
+  instruction: string;
+  icon: React.ReactNode;
+}
+
+const TOTAL_QUESTIONS = 10;
+
+interface GeneratedSet {
+  memory: MemoryQuestion[];
+  calculation: CalculationQuestion[];
+  typing: TypingQuestion[];
+  reading: ReadingQuestion[];
+}
+
+function createQuestionSet(includeCalculus: boolean): GeneratedSet {
+  const seenReading = getSeenReadingTemplateIds();
+  return {
+    memory: generateMemoryQuestions({
+      count: 2,
+      pairsPerQuestion: 3,
+      displayDurationMs: 5000,
+    }),
+    calculation: generateCalculationQuestions({
+      count: 3,
+      includeCalculus,
+    }),
+    typing: generateTypingQuestions({ count: 2, wordsPerQuestion: 3 }),
+    reading: generateReadingQuestions({
+      count: 3,
+      excludeTemplateIds: seenReading,
+    }),
+  };
+}
+
+export default function ComprehensiveTestPage() {
+  const [stage, setStage] = useState<Stage>("intro");
+  const [partIndex, setPartIndex] = useState(0);
+  const [localQuestionIndex, setLocalQuestionIndex] = useState(0);
+  const [includeCalculus, setIncludeCalculus] = useState(true);
+  const [questionSet, setQuestionSet] = useState<GeneratedSet | null>(null);
+
+  const [finalResult, setFinalResult] = useState<{
+    totalScore: number;
+    subScores: SubTestScore;
+    durationSec: number;
+    metrics: SessionMetrics;
+    feedback: FeedbackMessage;
+  } | null>(null);
+
+  const sessionStartRef = useRef<number>(0);
+  const partResultsRef = useRef<Partial<Record<SubTestKey, PartResult>>>({});
+
+  // プロフィールのユーザー分類に応じて計算のデフォルトを自動調整
+  useEffect(() => {
+    const profile = getUserProfile();
+    if (
+      profile?.userCategory === "working_adult" ||
+      profile?.userCategory === "other"
+    ) {
+      setIncludeCalculus(false);
+    } else {
+      setIncludeCalculus(true);
+    }
+  }, []);
+
+  const partFlow: PartMeta[] = [
+    {
+      key: "memory",
+      title: "パート1：短期暗記（英単語）",
+      count: 2,
+      offset: 0,
+      instruction:
+        "5秒間表示される3組の英単語と日本語訳を記憶し、消えた直後に問われた単語の意味を4択から選んでください。",
+      icon: <Brain className="w-5 h-5" />,
+    },
+    {
+      key: "calculation",
+      title: includeCalculus
+        ? "パート2：計算（四則・微積）"
+        : "パート2：計算（四則・方程式）",
+      count: 3,
+      offset: 2,
+      instruction: includeCalculus
+        ? "四則・方程式、微分係数、定積分の3問が出題されます。できるだけ素早く正確に選択肢を選んでください。"
+        : "2段階四則演算および一次方程式の3問が出題されます。できるだけ素早く正確に選択肢を選んでください。",
+      icon: <Calculator className="w-5 h-5" />,
+    },
+    {
+      key: "typing",
+      title: "パート3：タイピング（英単語）",
+      count: 2,
+      offset: 5,
+      instruction:
+        "表示される3つの英単語をスペース区切りで1文字ずつ入力してください。予測変換や貼り付けは無効化されています。",
+      icon: <Keyboard className="w-5 h-5" />,
+    },
+    {
+      key: "reading",
+      title: "パート4：文章読解（エッセイ）",
+      count: 3,
+      offset: 7,
+      instruction:
+        "本の一節のような短い論説・エッセイを読み、設問に対して最も適切な選択肢を選んでください。",
+      icon: <BookOpen className="w-5 h-5" />,
+    },
+  ];
+
+  const startNewSession = useCallback(() => {
+    const newSet = createQuestionSet(includeCalculus);
+    setQuestionSet(newSet);
+    partResultsRef.current = {};
+    setPartIndex(0);
+    setLocalQuestionIndex(0);
+    setFinalResult(null);
+    sessionStartRef.current = Date.now();
+    setStage("intermission");
+  }, [includeCalculus]);
+
+  const handleStartPart = () => {
+    setLocalQuestionIndex(0);
+    setStage("active");
+  };
+
+  const handlePartComplete = useCallback(
+    (partResult: PartResult) => {
+      partResultsRef.current = {
+        ...partResultsRef.current,
+        [partResult.part]: partResult,
+      };
+
+      if (partIndex + 1 < 4) {
+        setPartIndex((prev) => prev + 1);
+        setLocalQuestionIndex(0);
+        setStage("intermission");
+        return;
+      }
+
+      // 全4パート完了：総合スコア・安定度・ローカル保存
+      const mem = partResultsRef.current.memory;
+      const calc = partResultsRef.current.calculation;
+      const typ = partResultsRef.current.typing;
+      const read = partResultsRef.current.reading;
+
+      if (!mem || !calc || !typ || !read) return;
+
+      const subScores: SubTestScore = {
+        memory: mem.score,
+        calculation: calc.score,
+        typing: typ.score,
+        reading: read.score,
+      };
+      const totalScore = calculateTotalScore(subScores);
+      const feedback = getFeedbackForScore(totalScore);
+      const durationSec = Math.max(
+        1,
+        Math.round((Date.now() - sessionStartRef.current) / 1000)
+      );
+
+      const totalCorrectUnits =
+        mem.correctUnits +
+        calc.correctUnits +
+        typ.correctUnits +
+        read.correctUnits;
+      const accuracyRate = Math.round(
+        (totalCorrectUnits / TOTAL_QUESTIONS) * 100
+      );
+
+      const stabilityStats = calculateNormalizedStability([
+        mem.responseTimesSec,
+        calc.responseTimesSec,
+        typ.responseTimesSec,
+        read.responseTimesSec,
+      ]);
+
+      const metrics: SessionMetrics = {
+        accuracyRate,
+        avgResponseSec: stabilityStats.avgResponseSec,
+        responseTimeSd: stabilityStats.responseTimeSd,
+        responseTimeCv: stabilityStats.responseTimeCv,
+        stabilityLevel: stabilityStats.stabilityLevel,
+      };
+
+      const profile = getUserProfile();
+      saveSession({
+        totalScore,
+        subScores,
+        contextTag: "normal",
+        userCategory: profile?.userCategory,
+        feedbackType: feedback.type,
+        testMode: "comprehensive",
+        durationSec,
+        metrics,
+      });
+
+      if (questionSet) {
+        recordSeenReadingTemplateIds(
+          questionSet.reading.map((q) => q.templateId)
+        );
+      }
+
+      setFinalResult({
+        totalScore,
+        subScores,
+        durationSec,
+        metrics,
+        feedback,
+      });
+      setStage("result");
+    },
+    [partIndex, questionSet]
+  );
+
+  // 結果画面
+  if (stage === "result" && finalResult) {
+    return (
+      <TestResultView
+        totalScore={finalResult.totalScore}
+        subScores={finalResult.subScores}
+        durationSec={finalResult.durationSec}
+        metrics={finalResult.metrics}
+        feedback={finalResult.feedback}
+        onRetry={startNewSession}
+      />
+    );
+  }
+
+  // イントロ画面
+  if (stage === "intro") {
+    return (
+      <div className="space-y-6 max-w-lg mx-auto py-2">
+        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-6 shadow-sm space-y-5">
+          <div className="space-y-1">
+            <span className="inline-block text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2.5 py-0.5 rounded-full">
+              4種総合テスト（全10問・約2分半〜4分）
+            </span>
+            <h1 className="text-xl font-bold text-gray-900 dark:text-white pt-1">
+              現在の集中力を多角的に計測します
+            </h1>
+            <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
+              実用的な英単語暗記・計算（微分積分対応）・英単語タイピング・本格エッセイ読解の4分野から、正答率と速度、集中の安定度をオフラインで測定します。
+            </p>
+          </div>
+
+          {/* 計算パートの出題範囲切替 */}
+          <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-gray-200 dark:border-gray-700 space-y-2">
+            <div className="text-xs font-semibold text-gray-600 dark:text-gray-300">
+              計算パートの出題範囲
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setIncludeCalculus(true)}
+                className={`py-2 px-3 rounded-lg border text-xs font-semibold transition ${
+                  includeCalculus
+                    ? "bg-blue-600 border-blue-600 text-white"
+                    : "bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300"
+                }`}
+              >
+                微分・積分を含む（標準）
+              </button>
+              <button
+                type="button"
+                onClick={() => setIncludeCalculus(false)}
+                className={`py-2 px-3 rounded-lg border text-xs font-semibold transition ${
+                  !includeCalculus
+                    ? "bg-blue-600 border-blue-600 text-white"
+                    : "bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300"
+                }`}
+              >
+                四則・方程式のみ
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {partFlow.map((part) => (
+              <div
+                key={part.key}
+                className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-700/60"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="text-blue-600 dark:text-blue-400">
+                    {part.icon}
+                  </div>
+                  <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">
+                    {part.title}
+                  </span>
+                </div>
+                <span className="text-xs font-medium text-gray-500">
+                  {part.count}問
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={startNewSession}
+            className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow transition flex items-center justify-center gap-2 text-base"
+          >
+            <Play className="w-5 h-5" />
+            <span>計測を開始する</span>
+          </button>
+        </div>
+
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>ホームへ戻る</span>
+        </Link>
+      </div>
+    );
+  }
+
+  const currentMeta = partFlow[partIndex];
+  const overallQuestionNum = Math.min(
+    TOTAL_QUESTIONS,
+    currentMeta.offset + localQuestionIndex + 1
+  );
+  const progressPct =
+    stage === "intermission"
+      ? (currentMeta.offset / TOTAL_QUESTIONS) * 100
+      : (overallQuestionNum / TOTAL_QUESTIONS) * 100;
+
+  return (
+    <div className="space-y-5 max-w-lg mx-auto py-2">
+      {/* 4フェーズ進捗ステッパー */}
+      <div className="space-y-2.5">
+        <div className="grid grid-cols-4 gap-1.5">
+          {partFlow.map((p, idx) => {
+            const isCurrent = idx === partIndex;
+            const isDone = idx < partIndex;
+            return (
+              <div
+                key={p.key}
+                className={`flex flex-col items-center gap-1 py-2 px-1 rounded-xl border text-[11px] font-semibold transition ${
+                  isCurrent
+                    ? "bg-blue-50 dark:bg-blue-950/50 border-blue-400 dark:border-blue-600 text-blue-700 dark:text-blue-300"
+                    : isDone
+                    ? "bg-green-50 dark:bg-green-950/30 border-green-200 dark:border-green-800 text-green-700 dark:text-green-400"
+                    : "bg-gray-50 dark:bg-gray-800/50 border-gray-200 dark:border-gray-700 text-gray-400"
+                }`}
+              >
+                {p.icon}
+                <span className="truncate">
+                  {p.key === "memory"
+                    ? "英単語"
+                    : p.key === "calculation"
+                    ? "計算"
+                    : p.key === "typing"
+                    ? "入力"
+                    : "読解"}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center justify-between text-xs text-gray-500">
+          <span>{currentMeta.title}</span>
+          <span>
+            全体進捗{" "}
+            {stage === "intermission" ? currentMeta.offset : overallQuestionNum}{" "}
+            / {TOTAL_QUESTIONS} 問
+          </span>
+        </div>
+
+        <div className="w-full bg-gray-200 dark:bg-gray-700 h-2 rounded-full overflow-hidden">
+          <div
+            className="bg-blue-600 h-full transition-all duration-300"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      </div>
+
+      {/* パート開始前インターミッション */}
+      {stage === "intermission" && (
+        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-6 shadow-sm text-center space-y-5">
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto">
+            {currentMeta.icon}
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-bold text-gray-900 dark:text-white">
+              {currentMeta.title}（{currentMeta.count}問）
+            </h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
+              {currentMeta.instruction}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleStartPart}
+            className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition flex items-center justify-center gap-2"
+          >
+            <span>このパートを始める</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* 各パート実行UI */}
+      {stage === "active" && questionSet && (
+        <>
+          {currentMeta.key === "memory" && (
+            <MemoryPart
+              questions={questionSet.memory}
+              onQuestionAdvance={setLocalQuestionIndex}
+              onComplete={handlePartComplete}
+            />
+          )}
+          {currentMeta.key === "calculation" && (
+            <CalculationPart
+              questions={questionSet.calculation}
+              onQuestionAdvance={setLocalQuestionIndex}
+              onComplete={handlePartComplete}
+            />
+          )}
+          {currentMeta.key === "typing" && (
+            <TypingPart
+              questions={questionSet.typing}
+              onQuestionAdvance={setLocalQuestionIndex}
+              onComplete={handlePartComplete}
+            />
+          )}
+          {currentMeta.key === "reading" && (
+            <ReadingPart
+              questions={questionSet.reading}
+              onQuestionAdvance={setLocalQuestionIndex}
+              onComplete={handlePartComplete}
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
