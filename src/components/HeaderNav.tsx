@@ -46,19 +46,22 @@ export function HeaderNav() {
       : "hover:text-black dark:hover:text-white transition";
 
   return (
-    <nav className="flex items-center gap-3 sm:gap-4 text-xs sm:text-sm font-medium text-gray-600 dark:text-gray-400">
+    <nav className="flex items-center gap-2.5 sm:gap-4 text-xs sm:text-sm font-medium text-gray-600 dark:text-gray-400">
       <Link href="/" className={linkClass("/")}>
         ホーム
+      </Link>
+      <Link href="/dashboard" className={linkClass("/dashboard")}>
+        分析
       </Link>
       <Link href="/history" className={linkClass("/history")}>
         履歴
       </Link>
       <Link href="/profile" className={linkClass("/profile")}>
-        プロフィール
+        設定
       </Link>
       <Link
         href="/login"
-        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border transition text-xs font-semibold ${
+        className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg border transition text-xs font-semibold ${
           userEmail
             ? "bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300"
             : pathname === "/login"
@@ -69,7 +72,7 @@ export function HeaderNav() {
         {userEmail ? (
           <>
             <UserCheck className="w-3.5 h-3.5" />
-            <span>アカウント</span>
+            <span className="hidden sm:inline">アカウント</span>
           </>
         ) : (
           <>

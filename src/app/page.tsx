@@ -13,6 +13,7 @@ import {
   Activity,
   User,
   ChevronRight,
+  BarChart3,
 } from "lucide-react";
 import {
   getAllSessions,
@@ -25,6 +26,7 @@ import {
   SUB_TEST_LABELS,
 } from "@/lib/score";
 import {
+  AGE_GROUP_LABELS,
   CURRENT_TEST_VERSION,
   SubTestKey,
   TestSessionRecord,
@@ -81,13 +83,18 @@ export default function HomePage() {
             <User className="w-4 h-4" />
           </div>
           {profile ? (
-            <div className="truncate">
-              <span className="font-semibold text-gray-800 dark:text-gray-100">
+            <div className="truncate flex items-center gap-1.5">
+              <span className="font-semibold text-gray-800 dark:text-gray-100 truncate">
                 {profile.displayName}
               </span>
-              <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
+              <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex-shrink-0">
                 {USER_CATEGORY_LABELS[profile.userCategory]}
               </span>
+              {profile.ageGroup && profile.ageGroup !== "prefer_not_to_say" && (
+                <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex-shrink-0">
+                  {AGE_GROUP_LABELS[profile.ageGroup]}
+                </span>
+              )}
             </div>
           ) : (
             <div className="truncate">
@@ -244,13 +251,21 @@ export default function HomePage() {
           <span>4種総合テストで計測する（全10問）</span>
         </Link>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <Link
+            href="/dashboard"
+            className="w-full py-3 px-4 bg-white hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 font-semibold rounded-xl text-center transition text-sm flex items-center justify-center gap-2"
+          >
+            <BarChart3 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <span>分析グラフ</span>
+          </Link>
+
           <Link
             href="/test"
             className="w-full py-3 px-4 bg-white hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 font-semibold rounded-xl text-center transition text-sm flex items-center justify-center gap-2"
           >
             <Zap className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            <span>クイック計測（計算5問）</span>
+            <span>クイック計測</span>
           </Link>
 
           <Link
@@ -258,20 +273,20 @@ export default function HomePage() {
             className="w-full py-3 px-4 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium rounded-xl text-center transition text-sm flex items-center justify-center gap-2"
           >
             <History className="w-4 h-4" />
-            <span>過去の履歴を見る</span>
+            <span>履歴を見る</span>
           </Link>
         </div>
       </div>
 
-      {/* 第10回スライスの説明カード */}
+      {/* 第11回スライスの説明カード */}
       <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-xs text-gray-500 flex items-start gap-2.5">
         <Info className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
         <div className="space-y-0.5">
           <p className="font-semibold text-gray-700 dark:text-gray-300">
-            第10回スライス（4種総合テスト対応版）
+            第11回スライス（個人分析ダッシュボード・クラウド同期対応版）
           </p>
           <p>
-            完全オフラインで動作します。短期暗記・計算・タイピング・文章読解の4分野から集中力スコアと回答時間の安定度を計測し、端末ローカルに保存します。
+            オフラインで蓄積した現行バージョン（v{CURRENT_TEST_VERSION}）の記録から、時間帯別・曜日別の集中力推移グラフを可視化し、オンライン時にクラウド同期・匿名統計連携を行えます。
           </p>
         </div>
       </div>

@@ -3,6 +3,9 @@ import {
   saveSession,
   getAllSessions,
   getCurrentVersionSessions,
+  getUnsyncedCurrentVersionSessions,
+  markSessionsAsSynced,
+  mergeCloudSessions,
   getLatestSession,
   getLatestCurrentVersionSession,
   getSessionVersion,
@@ -182,15 +185,18 @@ describe("LocalStorageデータ永続化モジュール", () => {
     const saved = saveUserProfile({
       displayName: "  開発者テスト  ",
       userCategory: "university_student",
+      ageGroup: "20s",
     });
 
     expect(saved.displayName).toBe("開発者テスト");
     expect(saved.userCategory).toBe("university_student");
+    expect(saved.ageGroup).toBe("20s");
     expect(saved.updatedAt).toBeDefined();
 
     const loaded = getUserProfile();
     expect(loaded?.displayName).toBe("開発者テスト");
     expect(loaded?.userCategory).toBe("university_student");
+    expect(loaded?.ageGroup).toBe("20s");
 
     clearUserProfile();
     expect(getUserProfile()).toBeNull();
@@ -218,5 +224,39 @@ describe("LocalStorageデータ永続化モジュール", () => {
     expect(getLocalSettings().anonymousStatsOptIn).toBe(false);
     saveLocalSettings({ anonymousStatsOptIn: true });
     expect(getLocalSettings().anonymousStatsOptIn).toBe(true);
+  });
+
+  it("未同期セッションの抽出・同期済みマーク・クラウドマージが正しく動作すること", () => {
+    const s1 = saveSession({
+      totalScore: 80,
+      subScores: { memory: 80, calculation: 80, typing: 80, reading: 80 },
+      contextTag: "normal",
+      feedbackType: "high",
+      testMode: "comprehensive",
+    });
+
+    expect(getUnsyncedCurrentVersionSessions()).toHaveLength(1);
+    markSessionsAsSynced([s1.id]);
+    expect(getUnsyncedCurrentVersionSessions()).toHaveLength(0);
+
+    // クラウドから新規レコード1件と既存重複1件をマージ
+    const added = mergeCloudSessions([
+      s1,
+      {
+        id: "22222222-2222-4222-8222-222222222222",
+        createdAt: "2026-12-05T10:00:00.000Z",
+        totalScore: 72,
+        subScores: { memory: 70, calculation: 75, typing: 70, reading: 73 },
+        contextTag: "normal",
+        feedbackType: "medium",
+        testMode: "comprehensive",
+        testVersion: CURRENT_TEST_VERSION,
+        synced: true,
+      },
+    ]);
+
+    expect(added).toBe(1);
+    expect(getAllSessions()).toHaveLength(2);
+    expect(getUnsyncedCurrentVersionSessions()).toHaveLength(0);
   });
 });

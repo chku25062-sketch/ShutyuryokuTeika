@@ -13,7 +13,12 @@ import {
   LogIn,
   ShieldCheck,
 } from "lucide-react";
-import { UserCategory, USER_CATEGORY_LABELS } from "@/types";
+import {
+  AgeGroup,
+  AGE_GROUP_LABELS,
+  UserCategory,
+  USER_CATEGORY_LABELS,
+} from "@/types";
 import {
   getUserProfile,
   saveUserProfile,
@@ -32,11 +37,21 @@ const CATEGORY_OPTIONS: UserCategory[] = [
   "other",
 ];
 
+const AGE_GROUP_OPTIONS: AgeGroup[] = [
+  "under_19",
+  "20s",
+  "30s",
+  "40s",
+  "50s_plus",
+  "prefer_not_to_say",
+];
+
 export default function ProfilePage() {
   const [mounted, setMounted] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [userCategory, setUserCategory] =
     useState<UserCategory>("university_student");
+  const [ageGroup, setAgeGroup] = useState<AgeGroup>("20s");
   const [hasExistingProfile, setHasExistingProfile] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
@@ -53,6 +68,9 @@ export default function ProfilePage() {
     if (existing) {
       setDisplayName(existing.displayName);
       setUserCategory(existing.userCategory);
+      if (existing.ageGroup) {
+        setAgeGroup(existing.ageGroup);
+      }
       setHasExistingProfile(true);
       setUpdatedAt(existing.updatedAt);
     }
@@ -103,6 +121,7 @@ export default function ProfilePage() {
       const saved = saveUserProfile({
         displayName: trimmed,
         userCategory,
+        ageGroup,
       });
       setDisplayName(saved.displayName);
       setHasExistingProfile(true);
@@ -124,6 +143,7 @@ export default function ProfilePage() {
       clearUserProfile();
       setDisplayName("");
       setUserCategory("university_student");
+      setAgeGroup("20s");
       setHasExistingProfile(false);
       setUpdatedAt(null);
       setStatusMessage({
@@ -217,6 +237,38 @@ export default function ProfilePage() {
                   }`}
                 >
                   {USER_CATEGORY_LABELS[cat]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 年齢層 */}
+        <div className="space-y-2.5">
+          <div className="text-sm font-semibold text-gray-700 dark:text-gray-200">
+            年齢層
+          </div>
+          <p className="text-xs text-gray-400">
+            同年代のみんなの集中力傾向と比較する際に利用します。
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+            {AGE_GROUP_OPTIONS.map((ag) => {
+              const selected = ageGroup === ag;
+              return (
+                <button
+                  key={ag}
+                  type="button"
+                  onClick={() => {
+                    setAgeGroup(ag);
+                    if (statusMessage) setStatusMessage(null);
+                  }}
+                  className={`py-2.5 px-3 rounded-xl border text-sm font-semibold transition ${
+                    selected
+                      ? "bg-blue-50 dark:bg-blue-950/60 border-blue-500 text-blue-700 dark:text-blue-300 shadow-sm"
+                      : "bg-gray-50 hover:bg-gray-100 dark:bg-gray-900/50 dark:hover:bg-gray-700/60 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300"
+                  }`}
+                >
+                  {AGE_GROUP_LABELS[ag]}
                 </button>
               );
             })}

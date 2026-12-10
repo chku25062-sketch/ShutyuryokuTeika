@@ -1,4 +1,5 @@
 import {
+  AgeGroup,
   CURRENT_TEST_VERSION,
   LEGACY_TEST_VERSION,
   LocalSettings,
@@ -112,6 +113,70 @@ export function getLatestCurrentVersionSession(): TestSessionRecord | null {
 }
 
 /**
+ * 未同期かつ現行バージョンのセッション履歴を取得する（クラウド同期・匿名統計送信用）
+ */
+export function getUnsyncedCurrentVersionSessions(): TestSessionRecord[] {
+  return getCurrentVersionSessions().filter((s) => s.synced !== true);
+}
+
+/**
+ * 指定IDのセッションを同期済み（synced: true）へ更新する
+ */
+export function markSessionsAsSynced(sessionIds: string[]): void {
+  if (sessionIds.length === 0) return;
+  const storage = getStorage();
+  if (!storage) return;
+
+  try {
+    const idSet = new Set(sessionIds);
+    const updated = getAllSessions().map((s) =>
+      idSet.has(s.id) ? { ...s, synced: true } : s
+    );
+    storage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(updated));
+  } catch (e) {
+    console.error("Failed to mark sessions as synced", e);
+  }
+}
+
+/**
+ * クラウドから取得したセッションをローカル履歴とID重複排除でマージする
+ */
+export function mergeCloudSessions(cloudRecords: TestSessionRecord[]): number {
+  if (cloudRecords.length === 0) return 0;
+  const storage = getStorage();
+  if (!storage) return 0;
+
+  try {
+    const localSessions = getAllSessions();
+    const localIds = new Set(localSessions.map((s) => s.id));
+    const additions: TestSessionRecord[] = [];
+
+    for (const raw of cloudRecords) {
+      const parsed = TestSessionRecordSchema.safeParse({
+        ...raw,
+        synced: true,
+      });
+      if (parsed.success && !localIds.has(parsed.data.id)) {
+        additions.push(parsed.data);
+        localIds.add(parsed.data.id);
+      }
+    }
+
+    if (additions.length === 0) return 0;
+
+    const merged = [...additions, ...localSessions].sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    storage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(merged));
+    return additions.length;
+  } catch (e) {
+    console.error("Failed to merge cloud sessions", e);
+    return 0;
+  }
+}
+
+/**
  * 新しい測定セッションを保存する（デフォルトで現行バージョン・未同期フラグを付与）
  */
 export function saveSession(
@@ -212,11 +277,13 @@ export function getUserProfile(): UserProfile | null {
 export function saveUserProfile(input: {
   displayName: string;
   userCategory: UserCategory;
+  ageGroup?: AgeGroup;
 }): UserProfile {
   const trimmedName = input.displayName.trim();
   const candidate: UserProfile = {
     displayName: trimmedName,
     userCategory: input.userCategory,
+    ageGroup: input.ageGroup,
     updatedAt: new Date().toISOString(),
   };
 

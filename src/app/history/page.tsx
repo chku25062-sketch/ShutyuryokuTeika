@@ -15,6 +15,7 @@ import {
   SUB_TEST_LABELS,
 } from "@/lib/score";
 import {
+  AGE_GROUP_LABELS,
   CURRENT_TEST_VERSION,
   SubTestKey,
   TestSessionRecord,
@@ -178,6 +179,11 @@ export default function HistoryPage() {
                       {item.userCategory && (
                         <span className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700/80 text-gray-600 dark:text-gray-300">
                           {USER_CATEGORY_LABELS[item.userCategory]}
+                        </span>
+                      )}
+                      {item.ageGroup && item.ageGroup !== "prefer_not_to_say" && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700/80 text-gray-600 dark:text-gray-300">
+                          {AGE_GROUP_LABELS[item.ageGroup]}
                         </span>
                       )}
                     </div>

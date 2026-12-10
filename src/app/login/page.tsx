@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import { validateAuthCredentials, formatAuthErrorMessage } from "@/lib/auth";
+import { syncPendingData } from "@/lib/sync";
 
 type AuthMode = "signin" | "signup";
 
@@ -102,9 +103,10 @@ export default function LoginPage() {
           });
         } else {
           setPassword("");
+          void syncPendingData();
           setFeedback({
             type: "success",
-            text: "ログインしました。",
+            text: "ログインしました。ローカル記録のクラウド同期をバックグラウンドで実行します。",
           });
         }
       } else {
@@ -119,6 +121,7 @@ export default function LoginPage() {
           });
         } else if (data.session) {
           setPassword("");
+          void syncPendingData();
           setFeedback({
             type: "success",
             text: "アカウント登録とログインが完了しました。",

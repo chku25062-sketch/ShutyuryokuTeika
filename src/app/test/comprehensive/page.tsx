@@ -37,6 +37,7 @@ import {
   getSeenReadingTemplateIds,
   recordSeenReadingTemplateIds,
 } from "@/lib/storage";
+import { syncPendingData } from "@/lib/sync";
 import { MemoryPart } from "@/components/test/MemoryPart";
 import { CalculationPart } from "@/components/test/CalculationPart";
 import { TypingPart } from "@/components/test/TypingPart";
@@ -237,6 +238,7 @@ export default function ComprehensiveTestPage() {
         subScores,
         contextTag: "normal",
         userCategory: profile?.userCategory,
+        ageGroup: profile?.ageGroup,
         feedbackType: feedback.type,
         testMode: "comprehensive",
         durationSec,
@@ -248,6 +250,9 @@ export default function ComprehensiveTestPage() {
           questionSet.reading.map((q) => q.templateId)
         );
       }
+
+      // オフラインファーストを維持しつつ、オンライン時はバックグラウンドで非同期同期
+      void syncPendingData();
 
       setFinalResult({
         totalScore,

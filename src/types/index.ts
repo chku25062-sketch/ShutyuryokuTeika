@@ -22,10 +22,31 @@ export const USER_CATEGORY_LABELS: Record<UserCategory, string> = {
   other: "その他",
 };
 
+// 年齢層
+export const AgeGroupSchema = z.enum([
+  "under_19",
+  "20s",
+  "30s",
+  "40s",
+  "50s_plus",
+  "prefer_not_to_say",
+]);
+export type AgeGroup = z.infer<typeof AgeGroupSchema>;
+
+export const AGE_GROUP_LABELS: Record<AgeGroup, string> = {
+  under_19: "10代以下",
+  "20s": "20代",
+  "30s": "30代",
+  "40s": "40代",
+  "50s_plus": "50代以上",
+  prefer_not_to_say: "未回答",
+};
+
 // ローカルユーザープロフィール
 export const UserProfileSchema = z.object({
   displayName: z.string().trim().min(1).max(30),
   userCategory: UserCategorySchema,
+  ageGroup: AgeGroupSchema.optional(),
   updatedAt: z.string().datetime(),
 });
 export type UserProfile = z.infer<typeof UserProfileSchema>;
@@ -107,6 +128,7 @@ export const TestSessionRecordSchema = z.object({
   subScores: SubTestScoreSchema,
   contextTag: ContextTagSchema.default("normal"),
   userCategory: UserCategorySchema.optional(),
+  ageGroup: AgeGroupSchema.optional(),
   feedbackType: z.enum(["high", "medium", "low"]),
   testMode: TestModeSchema.optional(),
   testVersion: z.string().optional(),

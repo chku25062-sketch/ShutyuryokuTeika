@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { CheckCircle2, Clock, AlertCircle, ArrowLeft } from "lucide-react";
 import { saveSession, getUserProfile } from "@/lib/storage";
+import { syncPendingData } from "@/lib/sync";
 import {
   calculatePerformanceScore,
   calculateTimeStability,
@@ -108,6 +109,7 @@ export default function TestPage() {
       },
       contextTag: "normal",
       userCategory: profile?.userCategory,
+      ageGroup: profile?.ageGroup,
       feedbackType: fb.type,
       testMode: "quick",
       durationSec: Math.max(1, Math.round(totalTime)),
@@ -119,6 +121,7 @@ export default function TestPage() {
         stabilityLevel: stability.level,
       },
     });
+    void syncPendingData();
   };
 
   if (questions.length === 0) {

@@ -1,0 +1,420 @@
+import {
+  SubTestKey,
+  SubTestScore,
+  TestSessionRecord,
+  StabilityLevel,
+} from "@/types";
+import { isCurrentVersionSession } from "@/lib/storage";
+
+export interface HourStat {
+  hour: number; // 0〜23
+  label: string; // 例: "21時"
+  count: number;
+  averageScore: number | null;
+  minScore: number | null;
+  maxScore: number | null;
+}
+
+export interface DayOfWeekStat {
+  dayIndex: number; // 0: 日 〜 6: 土（表示は月〜日順）
+  label: string;
+  count: number;
+  averageScore: number | null;
+}
+
+export interface HeatmapCell {
+  dayIndex: number; // 0: 日 〜 6: 土
+  dayLabel: string;
+  hour: number; // 0〜23
+  count: number;
+  averageScore: number | null;
+}
+
+export interface TrendPoint {
+  id: string;
+  label: string;
+  fullDateLabel: string;
+  score: number;
+  testMode: "quick" | "comprehensive";
+}
+
+export interface DashboardAnalytics {
+  totalCount: number;
+  averageScore: number | null;
+  latestDelta: number | null;
+  averageCv: number | null;
+  dominantStability: StabilityLevel | null;
+  hourlyStats: HourStat[];
+  daysOfWeek: DayOfWeekStat[];
+  heatmapCells: HeatmapCell[];
+  filledHeatmapCells: number;
+  trend: TrendPoint[];
+  subScoreAverages: SubTestScore | null;
+  bestHour: HourStat | null;
+  worstHour: HourStat | null;
+  insightMessage: string;
+}
+
+// 月曜始まりで並べる（1:月, 2:火, 3:水, 4:木, 5:金, 6:土, 0:日）
+export const DAY_ORDER: readonly { dayIndex: number; label: string }[] = [
+  { dayIndex: 1, label: "月" },
+  { dayIndex: 2, label: "火" },
+  { dayIndex: 3, label: "水" },
+  { dayIndex: 4, label: "木" },
+  { dayIndex: 5, label: "金" },
+  { dayIndex: 6, label: "土" },
+  { dayIndex: 0, label: "日" },
+];
+
+export const HOURS_24: readonly number[] = Array.from(
+  { length: 24 },
+  (_, i) => i
+);
+
+export interface CommunityBucket {
+  count: number;
+  averageScore: number;
+}
+
+export interface CommunityStats {
+  totalSamples: number;
+  averageScore: number | null;
+  byHour?: Record<string, CommunityBucket>;
+  byDayHour?: Record<string, CommunityBucket>;
+  byDayOfWeek: Record<string, CommunityBucket>;
+  byCategory: Record<string, CommunityBucket>;
+  byAgeGroup: Record<string, CommunityBucket>;
+}
+
+/**
+ * みんなの傾向（CommunityStats）を24時間棒グラフ形式へ変換する
+ */
+export function communityHoursToChartData(stats: CommunityStats): HourStat[] {
+  const byHour = stats.byHour ?? {};
+  return HOURS_24.map((hour) => {
+    const bucket = byHour[String(hour)];
+    return {
+      hour,
+      label: `${hour}時`,
+      count: bucket?.count ?? 0,
+      averageScore: bucket ? bucket.averageScore : null,
+      minScore: null,
+      maxScore: null,
+    };
+  });
+}
+
+/**
+ * みんなの傾向（CommunityStats）を7曜日×24時間（168マス）ヒートマップ形式へ変換する
+ */
+export function communityHeatmapToCells(stats: CommunityStats): HeatmapCell[] {
+  const byDayHour = stats.byDayHour ?? {};
+  const cells: HeatmapCell[] = [];
+  for (const hour of HOURS_24) {
+    for (const day of DAY_ORDER) {
+      const key = `${day.dayIndex}_${hour}`;
+      const bucket = byDayHour[key];
+      cells.push({
+        dayIndex: day.dayIndex,
+        dayLabel: day.label,
+        hour,
+        count: bucket?.count ?? 0,
+        averageScore: bucket ? bucket.averageScore : null,
+      });
+    }
+  }
+  return cells;
+}
+
+/**
+ * みんなの傾向（CommunityStats）を曜日別チャート形式へ変換する
+ */
+export function communityDaysToChartData(
+  stats: CommunityStats
+): DayOfWeekStat[] {
+  return DAY_ORDER.map((d) => {
+    const bucket = stats.byDayOfWeek[String(d.dayIndex)];
+    return {
+      dayIndex: d.dayIndex,
+      label: d.label,
+      count: bucket?.count ?? 0,
+      averageScore: bucket ? bucket.averageScore : null,
+    };
+  });
+}
+
+/**
+ * 自分の平均スコアとみんなの傾向の比較インサイトを生成する（絵文字不使用）
+ */
+export function buildCommunityComparisonInsight(params: {
+  myAverage: number | null;
+  community: CommunityStats | null;
+  categoryLabel?: string;
+  categoryAverage?: number | null;
+  ageGroupLabel?: string;
+  ageGroupAverage?: number | null;
+}): string {
+  const {
+    myAverage,
+    community,
+    categoryLabel,
+    categoryAverage,
+    ageGroupLabel,
+    ageGroupAverage,
+  } = params;
+
+  if (
+    !community ||
+    community.totalSamples === 0 ||
+    community.averageScore === null
+  ) {
+    return "みんなの統計データがまだ蓄積されていません。計測データが同期されると、全体の時刻別傾向や同属性・同年代との比較が表示されます。";
+  }
+
+  const parts: string[] = [
+    `全体の平均集中力スコアは${community.averageScore}点（計${community.totalSamples}件の計測）です。`,
+  ];
+
+  if (myAverage !== null) {
+    const diff = myAverage - community.averageScore;
+    if (diff >= 5) {
+      parts.push(
+        `あなたの平均（${myAverage}点）は全体平均より+${diff}点高い水準です。`
+      );
+    } else if (diff <= -5) {
+      parts.push(
+        `あなたの平均（${myAverage}点）は全体平均より${diff}点低めです。スコアが落ちやすい時刻を避けて重い課題を配置すると効率が上がります。`
+      );
+    } else {
+      parts.push(`あなたの平均（${myAverage}点）は全体平均とほぼ同水準です。`);
+    }
+  }
+
+  if (categoryLabel && typeof categoryAverage === "number") {
+    parts.push(`${categoryLabel}の平均は${categoryAverage}点です。`);
+  }
+  if (ageGroupLabel && typeof ageGroupAverage === "number") {
+    parts.push(`${ageGroupLabel}の平均は${ageGroupAverage}点です。`);
+  }
+
+  return parts.join(" ");
+}
+
+function roundAvg(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sum = values.reduce((acc, v) => acc + v, 0);
+  return Math.round(sum / values.length);
+}
+
+export interface AnalyticsFilterOptions {
+  modeFilter: "comprehensive" | "all";
+  maxTrendPoints?: number;
+}
+
+/**
+ * セッション履歴からダッシュボード用の統計データを1時間刻み（0〜23時）で集計する
+ * 現行バージョン（v2.0）のみを対象とし、旧バージョンの混入を防ぐ
+ */
+export function buildDashboardAnalytics(
+  allSessions: TestSessionRecord[],
+  options: AnalyticsFilterOptions = {
+    modeFilter: "comprehensive",
+    maxTrendPoints: 14,
+  }
+): DashboardAnalytics {
+  const { modeFilter, maxTrendPoints = 14 } = options;
+
+  const targetSessions = allSessions
+    .filter(isCurrentVersionSession)
+    .filter((s) =>
+      modeFilter === "comprehensive" ? s.testMode === "comprehensive" : true
+    );
+
+  const chronological = [...targetSessions].sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+  );
+
+  // 24時間バケット（0〜23）
+  const hourBuckets: Record<number, number[]> = {};
+  for (const h of HOURS_24) hourBuckets[h] = [];
+
+  // 曜日バケット（0〜6）
+  const dayBuckets: Record<number, number[]> = {
+    0: [],
+    1: [],
+    2: [],
+    3: [],
+    4: [],
+    5: [],
+    6: [],
+  };
+
+  // 曜日×時刻2次元バケット（"day_hour"）
+  const dayHourBuckets: Record<string, number[]> = {};
+
+  for (const session of chronological) {
+    const dt = new Date(session.createdAt);
+    const hour = dt.getHours();
+    const day = dt.getDay();
+
+    hourBuckets[hour].push(session.totalScore);
+    dayBuckets[day].push(session.totalScore);
+
+    const key = `${day}_${hour}`;
+    if (!dayHourBuckets[key]) dayHourBuckets[key] = [];
+    dayHourBuckets[key].push(session.totalScore);
+  }
+
+  const hourlyStats: HourStat[] = HOURS_24.map((hour) => {
+    const scores = hourBuckets[hour];
+    return {
+      hour,
+      label: `${hour}時`,
+      count: scores.length,
+      averageScore: roundAvg(scores),
+      minScore: scores.length > 0 ? Math.min(...scores) : null,
+      maxScore: scores.length > 0 ? Math.max(...scores) : null,
+    };
+  });
+
+  const daysOfWeek: DayOfWeekStat[] = DAY_ORDER.map((d) => {
+    const scores = dayBuckets[d.dayIndex];
+    return {
+      dayIndex: d.dayIndex,
+      label: d.label,
+      count: scores.length,
+      averageScore: roundAvg(scores),
+    };
+  });
+
+  const heatmapCells: HeatmapCell[] = [];
+  let filledHeatmapCells = 0;
+  for (const hour of HOURS_24) {
+    for (const day of DAY_ORDER) {
+      const scores = dayHourBuckets[`${day.dayIndex}_${hour}`] ?? [];
+      if (scores.length > 0) filledHeatmapCells++;
+      heatmapCells.push({
+        dayIndex: day.dayIndex,
+        dayLabel: day.label,
+        hour,
+        count: scores.length,
+        averageScore: roundAvg(scores),
+      });
+    }
+  }
+
+  const recentSlice = chronological.slice(-maxTrendPoints);
+  const trend: TrendPoint[] = recentSlice.map((s) => {
+    const dt = new Date(s.createdAt);
+    const m = dt.getMonth() + 1;
+    const d = dt.getDate();
+    const hh = String(dt.getHours()).padStart(2, "0");
+    const mm = String(dt.getMinutes()).padStart(2, "0");
+    return {
+      id: s.id,
+      label: `${m}/${d}`,
+      fullDateLabel: `${m}/${d} ${hh}:${mm}`,
+      score: s.totalScore,
+      testMode: s.testMode === "comprehensive" ? "comprehensive" : "quick",
+    };
+  });
+
+  const allScores = chronological.map((s) => s.totalScore);
+  const averageScore = roundAvg(allScores);
+
+  const latestDelta =
+    chronological.length >= 2
+      ? chronological[chronological.length - 1].totalScore -
+        chronological[chronological.length - 2].totalScore
+      : null;
+
+  const cvValues = chronological
+    .map((s) => s.metrics?.responseTimeCv)
+    .filter((v): v is number => typeof v === "number");
+  const averageCv =
+    cvValues.length > 0
+      ? Math.round(
+          (cvValues.reduce((sum, v) => sum + v, 0) / cvValues.length) * 100
+        ) / 100
+      : null;
+
+  let dominantStability: StabilityLevel | null = null;
+  if (averageCv !== null) {
+    if (averageCv >= 0.5) dominantStability = "unstable";
+    else if (averageCv >= 0.25) dominantStability = "moderate";
+    else dominantStability = "stable";
+  }
+
+  const compSessions = chronological.filter(
+    (s) => s.testMode === "comprehensive"
+  );
+  const subScoreSource =
+    compSessions.length > 0 ? compSessions : chronological;
+  let subScoreAverages: SubTestScore | null = null;
+  if (subScoreSource.length > 0) {
+    const keys: SubTestKey[] = ["memory", "calculation", "typing", "reading"];
+    const computed: SubTestScore = {
+      memory: 0,
+      calculation: 0,
+      typing: 0,
+      reading: 0,
+    };
+    for (const k of keys) {
+      computed[k] = roundAvg(subScoreSource.map((s) => s.subScores[k])) ?? 0;
+    }
+    subScoreAverages = computed;
+  }
+
+  // ベスト時刻・要注意時刻（1時間単位）
+  const populatedHours = hourlyStats.filter(
+    (h): h is HourStat & { averageScore: number } =>
+      h.count > 0 && h.averageScore !== null
+  );
+  let bestHour: HourStat | null = null;
+  let worstHour: HourStat | null = null;
+
+  if (populatedHours.length > 0) {
+    const sorted = [...populatedHours].sort(
+      (a, b) => b.averageScore - a.averageScore || b.count - a.count
+    );
+    bestHour = sorted[0];
+    if (sorted.length >= 2) {
+      worstHour = sorted[sorted.length - 1];
+    }
+  }
+
+  let insightMessage =
+    "計測データを蓄積すると、あなたの集中しやすい時刻（ゴールデンタイム）や曜日×時刻のヒートマップ傾向が表示されます。";
+
+  if (targetSessions.length > 0 && targetSessions.length < 3) {
+    insightMessage = `現在${targetSessions.length}件の記録があります。異なる時刻であと${3 - targetSessions.length}回以上計測すると、集中しやすい時刻の比較精度が高まります。`;
+  } else if (bestHour && bestHour.averageScore !== null) {
+    if (
+      worstHour &&
+      worstHour.averageScore !== null &&
+      bestHour.hour !== worstHour.hour
+    ) {
+      const gap = bestHour.averageScore - worstHour.averageScore;
+      insightMessage = `最も集中力が高いのは「${bestHour.hour}時台（平均${bestHour.averageScore}点）」、低下しやすいのは「${worstHour.hour}時台（平均${worstHour.averageScore}点）」です（差${gap}点）。重い課題は${bestHour.hour}時台に配置するのが効果的です。`;
+    } else {
+      insightMessage = `現在の記録は「${bestHour.hour}時台」に集中しています（平均${bestHour.averageScore}点）。別の時刻でも計測すると自分の波が比較できます。`;
+    }
+  }
+
+  return {
+    totalCount: targetSessions.length,
+    averageScore,
+    latestDelta,
+    averageCv,
+    dominantStability,
+    hourlyStats,
+    daysOfWeek,
+    heatmapCells,
+    filledHeatmapCells,
+    trend,
+    subScoreAverages,
+    bestHour,
+    worstHour,
+    insightMessage,
+  };
+}
