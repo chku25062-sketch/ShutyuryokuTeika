@@ -5,6 +5,8 @@ import {
   StabilityLevel,
   StabilityFeedback,
   AbilityBalanceSummary,
+  SubjectiveEnergy,
+  SubjectiveGapFeedback,
 } from "@/types";
 
 export interface PerformanceInput {
@@ -307,4 +309,49 @@ export function getFeedbackForScore(score: number): FeedbackMessage {
       actionAdvice: "回答に遅れやミスが目立っています。時間を浪費する前に、軽い作業に切り替えるか休憩を挟みましょう。",
     };
   }
+}
+
+/**
+ * テスト開始前の主観的な元気度（1〜5）とテスト後の実測集中力スコア（0〜100）を比較し、
+ * 「疲れている錯覚」「隠れ疲労」「体感一致」のギャップ判定を返す（絵文字不使用）
+ */
+export function evaluateSubjectiveGap(
+  energy: SubjectiveEnergy,
+  totalScore: number
+): SubjectiveGapFeedback {
+  const clampedScore = Math.max(0, Math.min(100, Math.round(totalScore)));
+
+  if (
+    (energy <= 2 && clampedScore >= 70) ||
+    (energy === 3 && clampedScore >= 85)
+  ) {
+    return {
+      type: "underestimated",
+      badgeLabel: "体感より高い",
+      title: "疲れている錯覚（思っているより集中できる）",
+      advice:
+        "思っているより集中力が高い状態です。休みすぎず、まず軽い作業から着手してみましょう。",
+    };
+  }
+
+  if (
+    (energy >= 4 && clampedScore < 60) ||
+    (energy === 3 && clampedScore < 45)
+  ) {
+    return {
+      type: "overestimated",
+      badgeLabel: "隠れ疲労",
+      title: "隠れ疲労（自覚より集中力が低下）",
+      advice:
+        "自覚しているより集中力が低下しています。重い課題に時間を浪費する前に、軽い作業へ切り替えるか休憩を挟みましょう。",
+    };
+  }
+
+  return {
+    type: "aligned",
+    badgeLabel: "体感一致",
+    title: "体感と実測が概ね一致",
+    advice:
+      "主観的な元気度と実測の集中力スコアが概ね一致しています。今の体感を目安に作業と休憩を組み立てられます。",
+  };
 }

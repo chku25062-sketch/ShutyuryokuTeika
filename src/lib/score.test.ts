@@ -10,6 +10,7 @@ import {
   analyzeAbilityBalance,
   getFeedbackForScore,
   getStabilityFeedback,
+  evaluateSubjectiveGap,
 } from "./score";
 
 describe("パフォーマンス集中力スコア算出ロジック（正答率×所要時間）", () => {
@@ -154,5 +155,30 @@ describe("行動フィードバック判定ロジック", () => {
     const feedback = getFeedbackForScore(40);
     expect(feedback.type).toBe("low");
     expect(feedback.actionAdvice).toContain("休憩");
+  });
+});
+
+describe("主観（5段階元気度）vs 客観（実測スコア）ギャップ判定ロジック", () => {
+  it("元気度1〜2で実測70点以上、または元気度3で実測85点以上なら疲れている錯覚（underestimated）を返すこと", () => {
+    expect(evaluateSubjectiveGap(1, 70).type).toBe("underestimated");
+    expect(evaluateSubjectiveGap(2, 82).type).toBe("underestimated");
+    expect(evaluateSubjectiveGap(3, 85).type).toBe("underestimated");
+    expect(evaluateSubjectiveGap(2, 70).badgeLabel).toBe("体感より高い");
+  });
+
+  it("元気度4〜5で実測60点未満、または元気度3で実測45点未満なら隠れ疲労（overestimated）を返すこと", () => {
+    expect(evaluateSubjectiveGap(4, 59).type).toBe("overestimated");
+    expect(evaluateSubjectiveGap(5, 40).type).toBe("overestimated");
+    expect(evaluateSubjectiveGap(3, 44).type).toBe("overestimated");
+    expect(evaluateSubjectiveGap(5, 50).badgeLabel).toBe("隠れ疲労");
+  });
+
+  it("境界値を含め主観と実測が整合する範囲では体感一致（aligned）を返すこと", () => {
+    expect(evaluateSubjectiveGap(2, 69).type).toBe("aligned");
+    expect(evaluateSubjectiveGap(3, 45).type).toBe("aligned");
+    expect(evaluateSubjectiveGap(3, 84).type).toBe("aligned");
+    expect(evaluateSubjectiveGap(4, 60).type).toBe("aligned");
+    expect(evaluateSubjectiveGap(5, 92).type).toBe("aligned");
+    expect(evaluateSubjectiveGap(1, 35).type).toBe("aligned");
   });
 });

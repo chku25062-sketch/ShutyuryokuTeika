@@ -16,16 +16,17 @@
 - `shutyuryoku_anonymous_id_v1`: 個人情報と紐づかない匿名クライアントUUID（将来の匿名統計用）
 - `shutyuryoku_settings_v1`: ローカル動作設定（匿名統計協力オプトインフラグ `anonymousStatsOptIn`）
 
-### 2.2 プロフィールデータスキーマ（第10回実装）
+### 2.2 プロフィールデータスキーマ（第10〜11回実装）
 ```typescript
 interface UserProfile {
   displayName: string;     // 1〜30文字（前後空白トリム済み）
   userCategory: "university_student" | "graduate_student" | "high_school_student" | "working_adult" | "other";
+  ageGroup?: "under_19" | "20s" | "30s" | "40s" | "50s_plus" | "prefer_not_to_say";
   updatedAt: string;       // ISO 8601
 }
 ```
 
-### 2.3 セッションデータスキーマ定義（第10回拡張版）
+### 2.3 セッションデータスキーマ定義（第10〜12回拡張版）
 ```typescript
 interface TestSessionRecord {
   id: string;              // UUID v4
@@ -38,7 +39,9 @@ interface TestSessionRecord {
     reading: number;       // 0〜100
   };
   contextTag: "normal" | "after_exam" | "sleep_deprived" | "after_exercise" | "after_meal" | "after_holiday";
+  subjectiveEnergy?: 1 | 2 | 3 | 4 | 5; // 第12回追加：テスト開始前の5段階元気度（任意）
   userCategory?: "university_student" | "graduate_student" | "high_school_student" | "working_adult" | "other";
+  ageGroup?: "under_19" | "20s" | "30s" | "40s" | "50s_plus" | "prefer_not_to_say";
   feedbackType: "high" | "medium" | "low";
   // 第10回拡張フィールド（後方互換のためオプショナル）
   testMode?: "quick" | "comprehensive";

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Trash2, Activity, Layers } from "lucide-react";
+import { ArrowLeft, Trash2, Activity, Layers, Gauge } from "lucide-react";
 import {
   getAllSessions,
   clearAllSessions,
@@ -10,6 +10,7 @@ import {
   isCurrentVersionSession,
 } from "@/lib/storage";
 import {
+  evaluateSubjectiveGap,
   getFeedbackForScore,
   getStabilityFeedback,
   SUB_TEST_LABELS,
@@ -125,6 +126,10 @@ export default function HistoryPage() {
             const stability = item.metrics
               ? getStabilityFeedback(item.metrics.stabilityLevel)
               : null;
+            const subjectiveGap =
+              item.subjectiveEnergy !== undefined
+                ? evaluateSubjectiveGap(item.subjectiveEnergy, item.totalScore)
+                : null;
             const dateObj = new Date(item.createdAt);
             const dateStr = dateObj.toLocaleDateString("ja-JP", {
               month: "short",
@@ -174,6 +179,23 @@ export default function HistoryPage() {
                         <span className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700/80 text-gray-600 dark:text-gray-300 inline-flex items-center gap-1">
                           <Activity className="w-3 h-3" />
                           <span>{stability.label}</span>
+                        </span>
+                      )}
+                      {item.subjectiveEnergy !== undefined && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700/80 text-gray-600 dark:text-gray-300 inline-flex items-center gap-1">
+                          <Gauge className="w-3 h-3" />
+                          <span>元気度 {item.subjectiveEnergy}/5</span>
+                        </span>
+                      )}
+                      {subjectiveGap && subjectiveGap.type !== "aligned" && (
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                            subjectiveGap.type === "underestimated"
+                              ? "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
+                              : "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300"
+                          }`}
+                        >
+                          {subjectiveGap.badgeLabel}
                         </span>
                       )}
                       {item.userCategory && (

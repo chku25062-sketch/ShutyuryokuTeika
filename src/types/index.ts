@@ -51,7 +51,7 @@ export const UserProfileSchema = z.object({
 });
 export type UserProfile = z.infer<typeof UserProfileSchema>;
 
-// 計測環境タグ
+// 計測環境タグ（過去データ後方互換のため維持）
 export const ContextTagSchema = z.enum([
   "normal",
   "after_exam",
@@ -61,6 +61,38 @@ export const ContextTagSchema = z.enum([
   "after_holiday",
 ]);
 export type ContextTag = z.infer<typeof ContextTagSchema>;
+
+// テスト開始前の主観的な元気度（5段階：1=かなり疲れている 〜 5=絶好調）
+export const SubjectiveEnergySchema = z.union([
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(4),
+  z.literal(5),
+]);
+export type SubjectiveEnergy = z.infer<typeof SubjectiveEnergySchema>;
+
+export const SUBJECTIVE_ENERGY_LEVELS: readonly SubjectiveEnergy[] = [
+  1, 2, 3, 4, 5,
+];
+
+export const SUBJECTIVE_ENERGY_LABELS: Record<SubjectiveEnergy, string> = {
+  1: "かなり疲れている",
+  2: "やや疲れ気味",
+  3: "ふつう",
+  4: "まあまあ元気",
+  5: "絶好調",
+};
+
+// 主観（元気度）vs 客観（実測スコア）のギャップ判定種別
+export type SubjectiveGapType = "underestimated" | "overestimated" | "aligned";
+
+export interface SubjectiveGapFeedback {
+  type: SubjectiveGapType;
+  badgeLabel: string;
+  title: string;
+  advice: string;
+}
 
 // ローカル動作設定（匿名統計協力オプトイン等）
 export const LocalSettingsSchema = z.object({
@@ -127,6 +159,7 @@ export const TestSessionRecordSchema = z.object({
   totalScore: z.number().min(0).max(100),
   subScores: SubTestScoreSchema,
   contextTag: ContextTagSchema.default("normal"),
+  subjectiveEnergy: SubjectiveEnergySchema.optional(),
   userCategory: UserCategorySchema.optional(),
   ageGroup: AgeGroupSchema.optional(),
   feedbackType: z.enum(["high", "medium", "low"]),

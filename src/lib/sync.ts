@@ -4,6 +4,8 @@ import {
   TestSessionRecord,
   UserCategory,
   ContextTag,
+  SubjectiveEnergy,
+  SubjectiveEnergySchema,
   FeedbackType,
   TestMode,
   SubTestScore,
@@ -31,6 +33,7 @@ export interface TelemetryRecordPayload {
   userCategory?: UserCategory;
   ageGroup?: AgeGroup;
   contextTag: ContextTag;
+  subjectiveEnergy?: SubjectiveEnergy;
   testMode: TestMode;
   testVersion: string;
   durationSec?: number;
@@ -66,6 +69,7 @@ export function buildTelemetryPayload(
       userCategory: s.userCategory,
       ageGroup: s.ageGroup,
       contextTag: s.contextTag,
+      subjectiveEnergy: s.subjectiveEnergy,
       testMode: s.testMode === "comprehensive" ? "comprehensive" : "quick",
       testVersion: CURRENT_TEST_VERSION,
       durationSec:
@@ -83,6 +87,7 @@ interface CloudSessionRow {
   total_score: number;
   sub_scores: SubTestScore;
   context_tag: ContextTag;
+  subjective_energy?: number | null;
   user_category: UserCategory | null;
   age_group?: AgeGroup | null;
   feedback_type: FeedbackType;
@@ -93,12 +98,14 @@ interface CloudSessionRow {
 }
 
 function mapCloudRowToRecord(row: CloudSessionRow): TestSessionRecord {
+  const parsedEnergy = SubjectiveEnergySchema.safeParse(row.subjective_energy);
   return {
     id: row.id,
     createdAt: new Date(row.created_at).toISOString(),
     totalScore: row.total_score,
     subScores: row.sub_scores,
     contextTag: row.context_tag,
+    subjectiveEnergy: parsedEnergy.success ? parsedEnergy.data : undefined,
     userCategory: row.user_category ?? undefined,
     ageGroup: row.age_group ?? undefined,
     feedbackType: row.feedback_type,
@@ -151,6 +158,7 @@ export async function syncPendingData(): Promise<SyncOutcome> {
             total_score: Math.round(s.totalScore),
             sub_scores: s.subScores,
             context_tag: s.contextTag,
+            subjective_energy: s.subjectiveEnergy ?? null,
             user_category: s.userCategory ?? null,
             age_group: s.ageGroup ?? null,
             feedback_type: s.feedbackType,

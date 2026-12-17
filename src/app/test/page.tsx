@@ -2,7 +2,14 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { CheckCircle2, Clock, AlertCircle, ArrowLeft } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  ArrowLeft,
+  Play,
+  RotateCcw,
+} from "lucide-react";
 import { saveSession, getUserProfile } from "@/lib/storage";
 import { syncPendingData } from "@/lib/sync";
 import {
@@ -10,7 +17,9 @@ import {
   calculateTimeStability,
   getFeedbackForScore,
 } from "@/lib/score";
-import { FeedbackMessage } from "@/types";
+import { FeedbackMessage, SubjectiveEnergy } from "@/types";
+import { EnergyLevelSelector } from "@/components/test/EnergyLevelSelector";
+import { SubjectiveGapCard } from "@/components/test/SubjectiveGapCard";
 
 interface Question {
   text: string;
@@ -42,6 +51,10 @@ function generateQuestions(): Question[] {
 
 export default function TestPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [hasStarted, setHasStarted] = useState(false);
+  const [subjectiveEnergy, setSubjectiveEnergy] = useState<
+    SubjectiveEnergy | undefined
+  >(undefined);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
   const [questionStartTime, setQuestionStartTime] = useState<number>(0);
@@ -54,8 +67,25 @@ export default function TestPage() {
 
   useEffect(() => {
     setQuestions(generateQuestions());
-    setQuestionStartTime(Date.now());
   }, []);
+
+  const handleStart = () => {
+    setQuestions(generateQuestions());
+    setCurrentIndex(0);
+    setCorrectCount(0);
+    setResponseTimes([]);
+    setIsFinished(false);
+    setFeedback(null);
+    setHasStarted(true);
+    setQuestionStartTime(Date.now());
+  };
+
+  const handleReset = () => {
+    setSubjectiveEnergy(undefined);
+    setHasStarted(false);
+    setIsFinished(false);
+    setFeedback(null);
+  };
 
   const handleAnswer = (selectedOption: number) => {
     const timeTakenSec = Math.max(0.1, (Date.now() - questionStartTime) / 1000);
@@ -108,6 +138,7 @@ export default function TestPage() {
         reading: computedTotal,
       },
       contextTag: "normal",
+      subjectiveEnergy,
       userCategory: profile?.userCategory,
       ageGroup: profile?.ageGroup,
       feedbackType: fb.type,
@@ -178,6 +209,13 @@ export default function TestPage() {
             </div>
           </div>
 
+          {subjectiveEnergy !== undefined && (
+            <SubjectiveGapCard
+              subjectiveEnergy={subjectiveEnergy}
+              totalScore={finalScore}
+            />
+          )}
+
           <p className="text-xs text-gray-400">
             結果は端末に自動保存されました。
           </p>
@@ -190,13 +228,65 @@ export default function TestPage() {
           >
             ホームへ戻る
           </Link>
-          <Link
-            href="/history"
-            className="w-full py-3 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium rounded-xl text-center transition text-sm"
-          >
-            履歴を確認する
-          </Link>
+          <div className="grid grid-cols-2 gap-2">
+            <Link
+              href="/history"
+              className="py-3 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium rounded-xl text-center transition text-sm"
+            >
+              履歴を確認する
+            </Link>
+            <button
+              type="button"
+              onClick={handleReset}
+              className="py-3 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium rounded-xl text-center transition text-sm inline-flex items-center justify-center gap-1.5"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>もう一度計測</span>
+            </button>
+          </div>
         </div>
+      </div>
+    );
+  }
+
+  if (!hasStarted) {
+    return (
+      <div className="space-y-5 max-w-md mx-auto py-4">
+        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-6 shadow-sm space-y-5">
+          <div className="space-y-1">
+            <span className="inline-block text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2.5 py-0.5 rounded-full">
+              クイック計測（全5問・約15秒）
+            </span>
+            <h1 className="text-xl font-bold text-gray-900 dark:text-white pt-1">
+              簡易計算テスト
+            </h1>
+            <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
+              5問の暗算を素早く正確に解答して、今の集中力を手軽にチェックします。
+            </p>
+          </div>
+
+          <EnergyLevelSelector
+            value={subjectiveEnergy}
+            onChange={setSubjectiveEnergy}
+          />
+
+          <button
+            type="button"
+            onClick={handleStart}
+            className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow transition flex items-center justify-center gap-2 text-base"
+          >
+            <Play className="w-5 h-5" />
+            <span>クイック計測を開始する</span>
+          </button>
+        </div>
+
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>ホームへ戻る</span>
+        </Link>
       </div>
     );
   }

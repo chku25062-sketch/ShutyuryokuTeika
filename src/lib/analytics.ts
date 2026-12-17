@@ -3,8 +3,12 @@ import {
   SubTestScore,
   TestSessionRecord,
   StabilityLevel,
+  SubjectiveEnergy,
+  SUBJECTIVE_ENERGY_LEVELS,
+  SUBJECTIVE_ENERGY_LABELS,
 } from "@/types";
 import { isCurrentVersionSession } from "@/lib/storage";
+import { evaluateSubjectiveGap } from "@/lib/score";
 
 export interface HourStat {
   hour: number; // 0〜23
@@ -38,6 +42,21 @@ export interface TrendPoint {
   testMode: "quick" | "comprehensive";
 }
 
+export interface EnergyLevelStat {
+  level: SubjectiveEnergy;
+  label: string;
+  count: number;
+  averageScore: number | null;
+}
+
+export interface SubjectiveGapSummary {
+  totalWithEnergy: number;
+  underestimatedCount: number;
+  overestimatedCount: number;
+  alignedCount: number;
+  insightMessage: string;
+}
+
 export interface DashboardAnalytics {
   totalCount: number;
   averageScore: number | null;
@@ -53,6 +72,8 @@ export interface DashboardAnalytics {
   bestHour: HourStat | null;
   worstHour: HourStat | null;
   insightMessage: string;
+  energyStats: EnergyLevelStat[];
+  gapSummary: SubjectiveGapSummary;
 }
 
 // 月曜始まりで並べる（1:月, 2:火, 3:水, 4:木, 5:金, 6:土, 0:日）
@@ -84,6 +105,25 @@ export interface CommunityStats {
   byDayOfWeek: Record<string, CommunityBucket>;
   byCategory: Record<string, CommunityBucket>;
   byAgeGroup: Record<string, CommunityBucket>;
+  byEnergy?: Record<string, CommunityBucket>;
+}
+
+/**
+ * みんなの傾向（CommunityStats）を元気度（1〜5）別集計リストへ変換する
+ */
+export function communityEnergyToStats(
+  stats: CommunityStats
+): EnergyLevelStat[] {
+  const byEnergy = stats.byEnergy ?? {};
+  return SUBJECTIVE_ENERGY_LEVELS.map((level) => {
+    const bucket = byEnergy[String(level)];
+    return {
+      level,
+      label: SUBJECTIVE_ENERGY_LABELS[level],
+      count: bucket?.count ?? 0,
+      averageScore: bucket ? bucket.averageScore : null,
+    };
+  });
 }
 
 /**
@@ -252,6 +292,18 @@ export function buildDashboardAnalytics(
   // 曜日×時刻2次元バケット（"day_hour"）
   const dayHourBuckets: Record<string, number[]> = {};
 
+  // 元気度（1〜5）バケットと主観ギャップ集計
+  const energyBuckets: Record<SubjectiveEnergy, number[]> = {
+    1: [],
+    2: [],
+    3: [],
+    4: [],
+    5: [],
+  };
+  let underestimatedCount = 0;
+  let overestimatedCount = 0;
+  let alignedCount = 0;
+
   for (const session of chronological) {
     const dt = new Date(session.createdAt);
     const hour = dt.getHours();
@@ -263,6 +315,17 @@ export function buildDashboardAnalytics(
     const key = `${day}_${hour}`;
     if (!dayHourBuckets[key]) dayHourBuckets[key] = [];
     dayHourBuckets[key].push(session.totalScore);
+
+    if (session.subjectiveEnergy !== undefined) {
+      energyBuckets[session.subjectiveEnergy].push(session.totalScore);
+      const gap = evaluateSubjectiveGap(
+        session.subjectiveEnergy,
+        session.totalScore
+      );
+      if (gap.type === "underestimated") underestimatedCount++;
+      else if (gap.type === "overestimated") overestimatedCount++;
+      else alignedCount++;
+    }
   }
 
   const hourlyStats: HourStat[] = HOURS_24.map((hour) => {
@@ -401,6 +464,69 @@ export function buildDashboardAnalytics(
     }
   }
 
+  const energyStats: EnergyLevelStat[] = SUBJECTIVE_ENERGY_LEVELS.map(
+    (level) => {
+      const scores = energyBuckets[level];
+      return {
+        level,
+        label: SUBJECTIVE_ENERGY_LABELS[level],
+        count: scores.length,
+        averageScore: roundAvg(scores),
+      };
+    }
+  );
+
+  const totalWithEnergy =
+    underestimatedCount + overestimatedCount + alignedCount;
+  let gapInsightMessage =
+    "テスト開始前に5段階の元気度を選ぶと、主観と実測スコアのズレ傾向がここに蓄積されます。";
+
+  if (totalWithEnergy > 0) {
+    const lowEnergyHighScore = energyStats
+      .filter(
+        (e): e is EnergyLevelStat & { averageScore: number } =>
+          e.level <= 2 && e.count > 0 && e.averageScore !== null && e.averageScore >= 70
+      )
+      .sort((a, b) => b.averageScore - a.averageScore)[0];
+
+    const highEnergyLowScore = energyStats
+      .filter(
+        (e): e is EnergyLevelStat & { averageScore: number } =>
+          e.level >= 4 && e.count > 0 && e.averageScore !== null && e.averageScore < 60
+      )
+      .sort((a, b) => a.averageScore - b.averageScore)[0];
+
+    const remarks: string[] = [];
+    if (lowEnergyHighScore) {
+      remarks.push(
+        `元気度 ${lowEnergyHighScore.level}（${lowEnergyHighScore.label}）と感じている時でも、平均すると実測 ${lowEnergyHighScore.averageScore}点出ています（休みすぎ注意）。`
+      );
+    }
+    if (highEnergyLowScore) {
+      remarks.push(
+        `元気度 ${highEnergyLowScore.level}（${highEnergyLowScore.label}）と感じている時の実測平均は ${highEnergyLowScore.averageScore}点と低めです（隠れ疲労に注意）。`
+      );
+    }
+
+    if (remarks.length > 0) {
+      gapInsightMessage = remarks.join(" ");
+    } else if (underestimatedCount > overestimatedCount && underestimatedCount > 0) {
+      gapInsightMessage = `元気度記録済み ${totalWithEnergy}件のうち ${underestimatedCount}回で「疲れている錯覚」が見られました。疲れたと感じても意外と集中できているケースがあります。`;
+    } else if (overestimatedCount > underestimatedCount && overestimatedCount > 0) {
+      gapInsightMessage = `元気度記録済み ${totalWithEnergy}件のうち ${overestimatedCount}回で「隠れ疲労」が見られました。元気だと感じても早めの小休止が有効です。`;
+    } else {
+      gapInsightMessage = `元気度記録済み ${totalWithEnergy}件のうち ${alignedCount}回で体感と実測が一致しています。自分のコンディションを正確に把握できています。`;
+    }
+  }
+
+  const gapSummary: SubjectiveGapSummary = {
+    totalWithEnergy,
+    underestimatedCount,
+    overestimatedCount,
+    alignedCount,
+    insightMessage: gapInsightMessage,
+  };
+
   return {
     totalCount: targetSessions.length,
     averageScore,
@@ -416,5 +542,7 @@ export function buildDashboardAnalytics(
     bestHour,
     worstHour,
     insightMessage,
+    energyStats,
+    gapSummary,
   };
 }

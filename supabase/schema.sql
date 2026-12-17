@@ -49,6 +49,7 @@ create table if not exists public.test_sessions (
   total_score smallint not null check (total_score between 0 and 100),
   sub_scores jsonb not null,
   context_tag text not null default 'normal',
+  subjective_energy smallint check (subjective_energy is null or subjective_energy between 1 and 5),
   user_category text,
   age_group text,
   feedback_type text not null check (feedback_type in ('high', 'medium', 'low')),
@@ -59,6 +60,7 @@ create table if not exists public.test_sessions (
 );
 
 alter table public.test_sessions add column if not exists age_group text;
+alter table public.test_sessions add column if not exists subjective_energy smallint check (subjective_energy is null or subjective_energy between 1 and 5);
 
 create index if not exists idx_test_sessions_user_created
   on public.test_sessions (user_id, created_at desc);
@@ -92,6 +94,7 @@ create table if not exists public.anonymous_stats (
   user_category text,
   age_group text,
   context_tag text not null default 'normal',
+  subjective_energy smallint check (subjective_energy is null or subjective_energy between 1 and 5),
   test_mode text not null check (test_mode in ('quick', 'comprehensive')),
   test_version text not null,
   duration_sec integer check (duration_sec is null or duration_sec between 0 and 3600),
@@ -100,6 +103,10 @@ create table if not exists public.anonymous_stats (
 );
 
 alter table public.anonymous_stats add column if not exists age_group text;
+alter table public.anonymous_stats add column if not exists subjective_energy smallint check (subjective_energy is null or subjective_energy between 1 and 5);
+
+create index if not exists idx_anonymous_stats_energy
+  on public.anonymous_stats (test_version, subjective_energy);
 
 create index if not exists idx_anonymous_stats_version_hour
   on public.anonymous_stats (test_version, hour_of_day);
@@ -185,6 +192,15 @@ begin
     from filtered
     where age_group is not null and age_group <> 'prefer_not_to_say'
     group by 1
+  ),
+  energy_agg as (
+    select
+      subjective_energy,
+      count(*)::int as cnt,
+      round(avg(total_score))::int as avg_score
+    from filtered
+    where subjective_energy between 1 and 5
+    group by 1
   )
   select jsonb_build_object(
     'totalSamples', coalesce((select total_samples from overall), 0),
@@ -208,6 +224,10 @@ begin
     'byAgeGroup', coalesce((
       select jsonb_object_agg(age_group, jsonb_build_object('count', cnt, 'averageScore', avg_score))
       from age_agg
+    ), '{}'::jsonb),
+    'byEnergy', coalesce((
+      select jsonb_object_agg(subjective_energy::text, jsonb_build_object('count', cnt, 'averageScore', avg_score))
+      from energy_agg
     ), '{}'::jsonb)
   ) into result;
 

@@ -21,6 +21,7 @@ import {
   SubTestScore,
   SessionMetrics,
   FeedbackMessage,
+  SubjectiveEnergy,
 } from "@/types";
 import { generateMemoryQuestions } from "@/lib/generators/memory";
 import { generateCalculationQuestions } from "@/lib/generators/calculation";
@@ -43,6 +44,7 @@ import { CalculationPart } from "@/components/test/CalculationPart";
 import { TypingPart } from "@/components/test/TypingPart";
 import { ReadingPart } from "@/components/test/ReadingPart";
 import { TestResultView } from "@/components/test/TestResultView";
+import { EnergyLevelSelector } from "@/components/test/EnergyLevelSelector";
 
 type Stage = "intro" | "intermission" | "active" | "result";
 
@@ -89,6 +91,9 @@ export default function ComprehensiveTestPage() {
   const [partIndex, setPartIndex] = useState(0);
   const [localQuestionIndex, setLocalQuestionIndex] = useState(0);
   const [includeCalculus, setIncludeCalculus] = useState(true);
+  const [subjectiveEnergy, setSubjectiveEnergy] = useState<
+    SubjectiveEnergy | undefined
+  >(undefined);
   const [questionSet, setQuestionSet] = useState<GeneratedSet | null>(null);
 
   const [finalResult, setFinalResult] = useState<{
@@ -97,6 +102,7 @@ export default function ComprehensiveTestPage() {
     durationSec: number;
     metrics: SessionMetrics;
     feedback: FeedbackMessage;
+    subjectiveEnergy?: SubjectiveEnergy;
   } | null>(null);
 
   const sessionStartRef = useRef<number>(0);
@@ -168,6 +174,12 @@ export default function ComprehensiveTestPage() {
     setStage("intermission");
   }, [includeCalculus]);
 
+  const handleRetry = useCallback(() => {
+    setSubjectiveEnergy(undefined);
+    setFinalResult(null);
+    setStage("intro");
+  }, []);
+
   const handleStartPart = () => {
     setLocalQuestionIndex(0);
     setStage("active");
@@ -237,6 +249,7 @@ export default function ComprehensiveTestPage() {
         totalScore,
         subScores,
         contextTag: "normal",
+        subjectiveEnergy,
         userCategory: profile?.userCategory,
         ageGroup: profile?.ageGroup,
         feedbackType: feedback.type,
@@ -260,10 +273,11 @@ export default function ComprehensiveTestPage() {
         durationSec,
         metrics,
         feedback,
+        subjectiveEnergy,
       });
       setStage("result");
     },
-    [partIndex, questionSet]
+    [partIndex, questionSet, subjectiveEnergy]
   );
 
   // 結果画面
@@ -275,7 +289,8 @@ export default function ComprehensiveTestPage() {
         durationSec={finalResult.durationSec}
         metrics={finalResult.metrics}
         feedback={finalResult.feedback}
-        onRetry={startNewSession}
+        subjectiveEnergy={finalResult.subjectiveEnergy}
+        onRetry={handleRetry}
       />
     );
   }
@@ -348,6 +363,12 @@ export default function ComprehensiveTestPage() {
               </div>
             ))}
           </div>
+
+          {/* テスト開始前の主観的な元気度（5段階・スキップ可） */}
+          <EnergyLevelSelector
+            value={subjectiveEnergy}
+            onChange={setSubjectiveEnergy}
+          />
 
           <button
             type="button"

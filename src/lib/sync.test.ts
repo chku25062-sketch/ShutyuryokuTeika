@@ -12,6 +12,7 @@ describe("匿名統計ペイロード構築ロジック", () => {
         totalScore: 84,
         subScores: { memory: 80, calculation: 90, typing: 82, reading: 84 },
         contextTag: "normal",
+        subjectiveEnergy: 2,
         userCategory: "university_student",
         feedbackType: "high",
         testMode: "comprehensive",
@@ -44,6 +45,7 @@ describe("匿名統計ペイロード構築ロジック", () => {
     expect(payload[0].anonymousClientId).toBe(anonId);
     expect(payload[0].testVersion).toBe(CURRENT_TEST_VERSION);
     expect(payload[0].userCategory).toBe("university_student");
+    expect(payload[0].subjectiveEnergy).toBe(2);
     expect(payload[0].stabilityLevel).toBe("stable");
     expect(payload[0].hourOfDay).toBeGreaterThanOrEqual(0);
     expect(payload[0].hourOfDay).toBeLessThanOrEqual(23);

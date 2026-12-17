@@ -3,6 +3,7 @@ import {
   buildDashboardAnalytics,
   communityHoursToChartData,
   communityHeatmapToCells,
+  communityEnergyToStats,
   buildCommunityComparisonInsight,
   CommunityStats,
 } from "./analytics";
@@ -157,5 +158,76 @@ describe("1時間刻み・7×24ヒートマップ集計ロジック", () => {
     expect(insight).toContain("+12点");
     expect(insight).toContain("大学生");
     expect(insight).toContain("20代");
+  });
+
+  it("5段階元気度別の平均スコアと主観ズレ集計（疲れている錯覚・隠れ疲労・体感一致）を正確に算出すること", () => {
+    const sessions: TestSessionRecord[] = [
+      makeSession({
+        localIso: "2026-12-10T10:00:00",
+        totalScore: 80,
+        subjectiveEnergy: 2, // 疲れている錯覚
+      }),
+      makeSession({
+        localIso: "2026-12-10T14:00:00",
+        totalScore: 72,
+        subjectiveEnergy: 2, // 疲れている錯覚
+      }),
+      makeSession({
+        localIso: "2026-12-11T22:00:00",
+        totalScore: 48,
+        subjectiveEnergy: 4, // 隠れ疲労
+      }),
+      makeSession({
+        localIso: "2026-12-12T09:00:00",
+        totalScore: 86,
+        subjectiveEnergy: 5, // 体感一致
+      }),
+      makeSession({
+        localIso: "2026-12-12T15:00:00",
+        totalScore: 75,
+        subjectiveEnergy: undefined, // 未選択はスキップ
+      }),
+    ];
+
+    const res = buildDashboardAnalytics(sessions, {
+      modeFilter: "comprehensive",
+    });
+    expect(res.energyStats).toHaveLength(5);
+    expect(res.energyStats[0].averageScore).toBeNull(); // level 1
+    expect(res.energyStats[1].count).toBe(2); // level 2
+    expect(res.energyStats[1].averageScore).toBe(76);
+    expect(res.energyStats[3].count).toBe(1); // level 4
+    expect(res.energyStats[3].averageScore).toBe(48);
+    expect(res.energyStats[4].count).toBe(1); // level 5
+    expect(res.energyStats[4].averageScore).toBe(86);
+
+    expect(res.gapSummary.totalWithEnergy).toBe(4);
+    expect(res.gapSummary.underestimatedCount).toBe(2);
+    expect(res.gapSummary.overestimatedCount).toBe(1);
+    expect(res.gapSummary.alignedCount).toBe(1);
+    expect(res.gapSummary.insightMessage).toContain("76点");
+    expect(res.gapSummary.insightMessage).toContain("48点");
+  });
+
+  it("みんなの元気度別集計を1〜5の配列形式へ変換できること", () => {
+    const community: CommunityStats = {
+      totalSamples: 10,
+      averageScore: 70,
+      byDayOfWeek: {},
+      byCategory: {},
+      byAgeGroup: {},
+      byEnergy: {
+        "2": { count: 4, averageScore: 68 },
+        "5": { count: 6, averageScore: 82 },
+      },
+    };
+    const stats = communityEnergyToStats(community);
+    expect(stats).toHaveLength(5);
+    expect(stats[0].count).toBe(0);
+    expect(stats[0].averageScore).toBeNull();
+    expect(stats[1].count).toBe(4);
+    expect(stats[1].averageScore).toBe(68);
+    expect(stats[4].count).toBe(6);
+    expect(stats[4].averageScore).toBe(82);
   });
 });

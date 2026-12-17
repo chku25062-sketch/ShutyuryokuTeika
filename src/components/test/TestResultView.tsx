@@ -19,12 +19,14 @@ import {
   SubTestKey,
   SessionMetrics,
   FeedbackMessage,
+  SubjectiveEnergy,
 } from "@/types";
 import {
   SUB_TEST_LABELS,
   getStabilityFeedback,
   analyzeAbilityBalance,
 } from "@/lib/score";
+import { SubjectiveGapCard } from "@/components/test/SubjectiveGapCard";
 
 interface TestResultViewProps {
   totalScore: number;
@@ -32,6 +34,7 @@ interface TestResultViewProps {
   durationSec: number;
   metrics: SessionMetrics;
   feedback: FeedbackMessage;
+  subjectiveEnergy?: SubjectiveEnergy;
   onRetry: () => void;
 }
 
@@ -55,6 +58,7 @@ export function TestResultView({
   durationSec,
   metrics,
   feedback,
+  subjectiveEnergy,
   onRetry,
 }: TestResultViewProps) {
   const stability = getStabilityFeedback(metrics.stabilityLevel);
@@ -115,6 +119,14 @@ export function TestResultView({
             <div className="text-sm leading-relaxed">{feedback.actionAdvice}</div>
           </div>
         </div>
+
+        {/* 主観（元気度）vs 実測スコア ギャップカード */}
+        {subjectiveEnergy !== undefined && (
+          <SubjectiveGapCard
+            subjectiveEnergy={subjectiveEnergy}
+            totalScore={totalScore}
+          />
+        )}
 
         {/* 基本メトリクス */}
         <div className="grid grid-cols-3 gap-2 py-3 border-y border-gray-100 dark:border-gray-700/60 text-center">

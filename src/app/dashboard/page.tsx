@@ -21,6 +21,7 @@ import {
   Users,
   Info,
   Grid3X3,
+  Gauge,
 } from "lucide-react";
 import {
   AgeGroup,
@@ -41,6 +42,7 @@ import {
   buildCommunityComparisonInsight,
   buildDashboardAnalytics,
   communityDaysToChartData,
+  communityEnergyToStats,
   communityHeatmapToCells,
   communityHoursToChartData,
   CommunityStats,
@@ -487,6 +489,88 @@ export default function DashboardPage() {
               {/* 1グラフ集中表示・スワイプ切替カルーセル（メイン：ヒートマップ） */}
               <ChartCarousel slides={mySlides} resetKey={`mine-${modeFilter}`} />
 
+              {/* 元気度（1〜5）別の実測スコア＆主観ズレ分析 */}
+              <section className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-5 shadow-sm space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
+                    <Gauge className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    <span>元気度（1〜5）別の実測スコア＆主観ズレ</span>
+                  </h2>
+                  <span className="text-[11px] text-gray-400">
+                    記録済み {analytics.gapSummary.totalWithEnergy}件
+                  </span>
+                </div>
+
+                <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-700/70 rounded-xl p-3">
+                  {analytics.gapSummary.insightMessage}
+                </p>
+
+                {analytics.gapSummary.totalWithEnergy > 0 && (
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="p-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/60">
+                      <div className="text-[10px] text-blue-700 dark:text-blue-300">
+                        疲れている錯覚
+                      </div>
+                      <div className="text-base font-extrabold text-blue-700 dark:text-blue-300">
+                        {analytics.gapSummary.underestimatedCount}回
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/60">
+                      <div className="text-[10px] text-amber-700 dark:text-amber-300">
+                        隠れ疲労
+                      </div>
+                      <div className="text-base font-extrabold text-amber-700 dark:text-amber-300">
+                        {analytics.gapSummary.overestimatedCount}回
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/60">
+                      <div className="text-[10px] text-emerald-700 dark:text-emerald-300">
+                        体感一致
+                      </div>
+                      <div className="text-base font-extrabold text-emerald-700 dark:text-emerald-300">
+                        {analytics.gapSummary.alignedCount}回
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2.5">
+                  {analytics.energyStats.map((stat) => {
+                    const val = stat.averageScore ?? 0;
+                    return (
+                      <div key={stat.level} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-gray-700 dark:text-gray-300 font-medium">
+                            {stat.level}. {stat.label}
+                          </span>
+                          <span className="font-mono text-gray-700 dark:text-gray-200">
+                            {stat.averageScore !== null
+                              ? `平均 ${stat.averageScore}点 (n=${stat.count})`
+                              : "-"}
+                          </span>
+                        </div>
+                        <div className="w-full bg-gray-100 dark:bg-gray-700 h-2 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              stat.averageScore === null
+                                ? "bg-transparent"
+                                : val >= 75
+                                ? "bg-emerald-500"
+                                : val >= 50
+                                ? "bg-sky-500"
+                                : "bg-red-500"
+                            }`}
+                            style={{
+                              width: stat.averageScore !== null ? `${val}%` : "0%",
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
               {/* 4能力別平均バランス */}
               {analytics.subScoreAverages && (
                 <section className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-5 shadow-sm space-y-3.5">
@@ -663,6 +747,73 @@ export default function DashboardPage() {
                 slides={communitySlides}
                 resetKey={`comm-${modeFilter}`}
               />
+
+              {/* みんなの元気度（1〜5）別の実測平均（自分との比較） */}
+              {(() => {
+                const commEnergyStats = communityEnergyToStats(communityStats);
+                const totalCommEnergy = commEnergyStats.reduce(
+                  (sum, e) => sum + e.count,
+                  0
+                );
+                return (
+                  <section className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-5 shadow-sm space-y-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
+                        <Gauge className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                        <span>みんなの元気度（1〜5）別の実測平均</span>
+                      </h2>
+                      <span className="text-[11px] text-gray-400">
+                        n={totalCommEnergy}
+                      </span>
+                    </div>
+
+                    {totalCommEnergy === 0 ? (
+                      <p className="text-xs text-gray-400 leading-relaxed">
+                        元気度付きのみんなのデータがまだ蓄積されていません。テスト開始前に元気度を選んで同期すると、体感別の全体平均がここに表示されます。
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {commEnergyStats.map((stat) => {
+                          const myStat = analytics.energyStats.find(
+                            (e) => e.level === stat.level
+                          );
+                          const val = stat.averageScore ?? 0;
+                          return (
+                            <div key={stat.level} className="space-y-1">
+                              <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+                                <span className="text-gray-700 dark:text-gray-300 font-medium">
+                                  {stat.level}. {stat.label}
+                                </span>
+                                <div className="flex items-center gap-2 font-mono text-[11px]">
+                                  <span className="text-gray-700 dark:text-gray-200">
+                                    {stat.averageScore !== null
+                                      ? `みんな ${stat.averageScore}点 (n=${stat.count})`
+                                      : "みんな -"}
+                                  </span>
+                                  {myStat && myStat.averageScore !== null && (
+                                    <span className="text-blue-600 dark:text-blue-400 font-bold">
+                                      / 自分 {myStat.averageScore}点
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="w-full bg-gray-100 dark:bg-gray-700 h-2 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-blue-500 rounded-full transition-all duration-500"
+                                  style={{
+                                    width:
+                                      stat.averageScore !== null ? `${val}%` : "0%",
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
 
               {/* ユーザー分類別・年齢層別内訳 */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
