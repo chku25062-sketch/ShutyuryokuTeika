@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -11,8 +12,9 @@ import {
   BookOpen,
   Activity,
   RotateCcw,
-  History,
   Home,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import {
   SubTestScore,
@@ -61,18 +63,17 @@ export function TestResultView({
   subjectiveEnergy,
   onRetry,
 }: TestResultViewProps) {
+  const [showDetails, setShowDetails] = useState(false);
   const stability = getStabilityFeedback(metrics.stabilityLevel);
   const balance = analyzeAbilityBalance(subScores);
   const partKeys: SubTestKey[] = ["memory", "calculation", "typing", "reading"];
 
   return (
-    <div className="space-y-5 max-w-lg mx-auto py-2">
-      {/* 総合スコアカード */}
-      <section className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-6 shadow-sm space-y-5">
-        <div className="text-center space-y-2">
-          <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-            4種総合テスト 計測結果
-          </div>
+    <div className="space-y-4 max-w-lg mx-auto py-2">
+      {/* 総合スコアカード（上段は結論のみ、詳細は折りたたみ） */}
+      <section className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
+        <div className="text-center space-y-1.5">
+          <div className="text-xs font-semibold text-gray-500">計測結果</div>
           <div>
             <span className="text-6xl font-extrabold text-blue-600 dark:text-blue-400">
               {totalScore}
@@ -82,7 +83,7 @@ export function TestResultView({
         </div>
 
         {/* 集中度ゲージ */}
-        <div className="w-full bg-gray-200 dark:bg-gray-700 h-3 rounded-full overflow-hidden">
+        <div className="w-full bg-gray-200 dark:bg-gray-700 h-2.5 rounded-full overflow-hidden">
           <div
             className={`h-full transition-all duration-500 ${
               totalScore >= 75
@@ -115,12 +116,14 @@ export function TestResultView({
             )}
           </div>
           <div className="space-y-0.5">
-            <div className="font-bold text-base">{feedback.title}</div>
-            <div className="text-sm leading-relaxed">{feedback.actionAdvice}</div>
+            <div className="font-bold text-sm sm:text-base">{feedback.title}</div>
+            <div className="text-xs sm:text-sm leading-relaxed">
+              {feedback.actionAdvice}
+            </div>
           </div>
         </div>
 
-        {/* 主観（元気度）vs 実測スコア ギャップカード */}
+        {/* 主観（元気度）vs 実測スコア ギャップカード（選択時のみ表示） */}
         {subjectiveEnergy !== undefined && (
           <SubjectiveGapCard
             subjectiveEnergy={subjectiveEnergy}
@@ -128,123 +131,130 @@ export function TestResultView({
           />
         )}
 
-        {/* 基本メトリクス */}
-        <div className="grid grid-cols-3 gap-2 py-3 border-y border-gray-100 dark:border-gray-700/60 text-center">
-          <div>
-            <div className="text-[11px] text-gray-400">総合正答率</div>
-            <div className="text-base font-bold text-gray-800 dark:text-gray-200">
-              {metrics.accuracyRate}%
-            </div>
-          </div>
-          <div>
-            <div className="text-[11px] text-gray-400">平均回答時間</div>
-            <div className="text-base font-bold text-gray-800 dark:text-gray-200">
-              {metrics.avgResponseSec}秒
-            </div>
-          </div>
-          <div>
-            <div className="text-[11px] text-gray-400">合計時間</div>
-            <div className="text-base font-bold text-gray-800 dark:text-gray-200">
-              {formatDuration(durationSec)}
-            </div>
-          </div>
-        </div>
-
-        {/* 4能力別スコア内訳 */}
-        <div className="space-y-3">
-          <div className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-            4能力別の内訳
-          </div>
-          <div className="space-y-2.5">
-            {partKeys.map((key) => {
-              const val = subScores[key];
-              return (
-                <div key={key} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs font-medium">
-                    <span className="flex items-center gap-1.5 text-gray-700 dark:text-gray-300">
-                      {PART_ICONS[key]}
-                      <span>{SUB_TEST_LABELS[key]}</span>
-                    </span>
-                    <span className="font-bold text-gray-900 dark:text-white">
-                      {val}点
-                    </span>
-                  </div>
-                  <div className="w-full bg-gray-100 dark:bg-gray-700 h-2 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        val >= 75
-                          ? "bg-green-500"
-                          : val >= 50
-                          ? "bg-blue-500"
-                          : "bg-red-500"
-                      }`}
-                      style={{ width: `${val}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400 pt-1">
-            {balance.comment}
-          </p>
-        </div>
-
-        {/* 集中の安定度サブ指標（標準偏差・変動係数CV） */}
-        <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-900/70 border border-gray-200 dark:border-gray-700 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
-              <Activity className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              <span>集中の安定度（回答時間のばらつき）</span>
-            </span>
-            <span
-              className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                stability.level === "stable"
-                  ? "bg-green-100 dark:bg-green-950 text-green-700 dark:text-green-300"
-                  : stability.level === "moderate"
-                  ? "bg-yellow-100 dark:bg-yellow-950 text-yellow-700 dark:text-yellow-300"
-                  : "bg-red-100 dark:bg-red-950 text-red-700 dark:text-red-300"
-              }`}
-            >
-              {stability.label}
-            </span>
-          </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            {stability.description}（変動係数 CV: {metrics.responseTimeCv} / 標準偏差: {metrics.responseTimeSd}秒）
-          </p>
-        </div>
-
-        <p className="text-center text-xs text-gray-400">
-          結果は端末ローカルに自動保存されました。
-        </p>
-      </section>
-
-      {/* アクションボタン */}
-      <div className="flex flex-col gap-2.5">
-        <Link
-          href="/"
-          className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-center transition flex items-center justify-center gap-2"
-        >
-          <Home className="w-4 h-4" />
-          <span>ホームへ戻る</span>
-        </Link>
-        <div className="grid grid-cols-2 gap-2.5">
-          <Link
-            href="/history"
-            className="py-3 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium rounded-xl text-center transition text-sm flex items-center justify-center gap-1.5"
-          >
-            <History className="w-4 h-4" />
-            <span>履歴を見る</span>
-          </Link>
+        {/* 詳細データ折りたたみトグル */}
+        <div className="pt-1 border-t border-gray-100 dark:border-gray-700/60">
           <button
             type="button"
-            onClick={onRetry}
-            className="py-3 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium rounded-xl text-center transition text-sm flex items-center justify-center gap-1.5"
+            onClick={() => setShowDetails((prev) => !prev)}
+            aria-expanded={showDetails}
+            className="w-full py-2 flex items-center justify-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 transition"
           >
-            <RotateCcw className="w-4 h-4" />
-            <span>もう一度計測</span>
+            <span>
+              {showDetails
+                ? "詳細データを閉じる"
+                : "詳細データを見る（4能力内訳・正答率・安定度）"}
+            </span>
+            {showDetails ? (
+              <ChevronUp className="w-4 h-4" />
+            ) : (
+              <ChevronDown className="w-4 h-4" />
+            )}
           </button>
+
+          {showDetails && (
+            <div className="space-y-4 pt-3">
+              {/* 基本メトリクス */}
+              <div className="grid grid-cols-3 gap-2 py-2.5 px-2 rounded-xl bg-gray-50 dark:bg-gray-900/60 text-center">
+                <div>
+                  <div className="text-[11px] text-gray-400">正答率</div>
+                  <div className="text-sm font-bold text-gray-800 dark:text-gray-200">
+                    {metrics.accuracyRate}%
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-gray-400">平均時間</div>
+                  <div className="text-sm font-bold text-gray-800 dark:text-gray-200">
+                    {metrics.avgResponseSec}秒
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-gray-400">合計時間</div>
+                  <div className="text-sm font-bold text-gray-800 dark:text-gray-200">
+                    {formatDuration(durationSec)}
+                  </div>
+                </div>
+              </div>
+
+              {/* 4能力別スコア内訳 */}
+              <div className="space-y-2.5">
+                {partKeys.map((key) => {
+                  const val = subScores[key];
+                  return (
+                    <div key={key} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs font-medium">
+                        <span className="flex items-center gap-1.5 text-gray-700 dark:text-gray-300">
+                          {PART_ICONS[key]}
+                          <span>{SUB_TEST_LABELS[key]}</span>
+                        </span>
+                        <span className="font-bold text-gray-900 dark:text-white">
+                          {val}点
+                        </span>
+                      </div>
+                      <div className="w-full bg-gray-100 dark:bg-gray-700 h-2 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            val >= 75
+                              ? "bg-green-500"
+                              : val >= 50
+                              ? "bg-blue-500"
+                              : "bg-red-500"
+                          }`}
+                          style={{ width: `${val}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+                <p className="text-xs text-gray-500 dark:text-gray-400 pt-1">
+                  {balance.comment}
+                </p>
+              </div>
+
+              {/* 集中の安定度 */}
+              <div className="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/70 border border-gray-200 dark:border-gray-700 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
+                    <Activity className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>集中の安定度</span>
+                  </span>
+                  <span
+                    className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                      stability.level === "stable"
+                        ? "bg-green-100 dark:bg-green-950 text-green-700 dark:text-green-300"
+                        : stability.level === "moderate"
+                        ? "bg-yellow-100 dark:bg-yellow-950 text-yellow-700 dark:text-yellow-300"
+                        : "bg-red-100 dark:bg-red-950 text-red-700 dark:text-red-300"
+                    }`}
+                  >
+                    {stability.label}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  {stability.description}
+                </p>
+              </div>
+            </div>
+          )}
         </div>
+      </section>
+
+      {/* アクションボタン（履歴・分析は上部ヘッダーからアクセス可能） */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <Link
+          href="/"
+          className="py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-center transition text-sm flex items-center justify-center gap-1.5"
+        >
+          <Home className="w-4 h-4" />
+          <span>ホームへ</span>
+        </Link>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="py-3.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-semibold rounded-xl text-center transition text-sm flex items-center justify-center gap-1.5"
+        >
+          <RotateCcw className="w-4 h-4" />
+          <span>もう一度計測</span>
+        </button>
       </div>
     </div>
   );

@@ -8,8 +8,6 @@ import {
   CheckCircle2,
   AlertCircle,
   Trash2,
-  ArrowLeft,
-  Info,
   LogIn,
   ShieldCheck,
 } from "lucide-react";
@@ -160,20 +158,15 @@ export default function ProfilePage() {
   return (
     <div className="space-y-6 max-w-lg mx-auto">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            <User className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-            <span>プロフィール設定</span>
-          </h1>
-          <p className="text-xs text-gray-400 mt-0.5">
-            端末ローカル（オフライン）に保存される利用者情報
-          </p>
-        </div>
+        <h1 className="text-xl font-bold flex items-center gap-2">
+          <User className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+          <span>設定</span>
+        </h1>
         {hasExistingProfile && (
           <button
             type="button"
             onClick={handleClear}
-            className="text-xs text-red-500 hover:text-red-700 underline flex items-center gap-1"
+            className="text-xs text-red-500 hover:text-red-700 inline-flex items-center gap-1"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>初期化</span>
@@ -212,14 +205,11 @@ export default function ProfilePage() {
         </div>
 
         {/* ユーザー分類 */}
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           <div className="text-sm font-semibold text-gray-700 dark:text-gray-200">
-            ユーザー分類（属性）
+            ユーザー分類
           </div>
-          <p className="text-xs text-gray-400">
-            測定履歴へ自動付与され、同属性の集中力傾向との比較に活用します。
-          </p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {CATEGORY_OPTIONS.map((cat) => {
               const selected = userCategory === cat;
               return (
@@ -244,14 +234,11 @@ export default function ProfilePage() {
         </div>
 
         {/* 年齢層 */}
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           <div className="text-sm font-semibold text-gray-700 dark:text-gray-200">
             年齢層
           </div>
-          <p className="text-xs text-gray-400">
-            同年代のみんなの集中力傾向と比較する際に利用します。
-          </p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {AGE_GROUP_OPTIONS.map((ag) => {
               const selected = ageGroup === ag;
               return (
@@ -323,7 +310,7 @@ export default function ProfilePage() {
               <span>全体統計への匿名データ協力</span>
             </div>
             <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
-              今後の全体統計・属性別比較の精度向上のため、スコア・属性・計測時刻のみを匿名集計に利用します。表示名やメールアドレスなどの個人特定情報は一切送信されません。
+              スコア・属性・計測時刻のみを匿名集計に利用します（表示名やメールは送信されません）。
             </p>
           </div>
           <button
@@ -370,29 +357,6 @@ export default function ProfilePage() {
         >
           <LogIn className="w-3.5 h-3.5" />
           <span>{authEmail ? "アカウント管理" : "ログイン"}</span>
-        </Link>
-      </div>
-
-      {/* オフライン保存・将来の認証連携に関する案内 */}
-      <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-xs text-gray-500 flex items-start gap-2.5">
-        <Info className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
-        <div className="space-y-1">
-          <p className="font-semibold text-gray-700 dark:text-gray-300">
-            ローカル優先保存モードで動作中
-          </p>
-          <p className="leading-relaxed">
-            現在はログイン不要で端末ローカル（LocalStorage）に保存されます。今後のアップデートでアカウント認証を追加した際も、この設定を引き継いでクラウド同期できる設計になっています。
-          </p>
-        </div>
-      </div>
-
-      <div className="pt-1">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-sm text-blue-600 dark:text-blue-400 hover:underline"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>ホームへ戻る</span>
         </Link>
       </div>
     </div>

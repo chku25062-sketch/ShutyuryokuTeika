@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import Link from "next/link";
 import {
   Brain,
   Calculator,
@@ -9,7 +8,8 @@ import {
   BookOpen,
   Play,
   ArrowRight,
-  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import {
   MemoryQuestion,
@@ -91,6 +91,7 @@ export default function ComprehensiveTestPage() {
   const [partIndex, setPartIndex] = useState(0);
   const [localQuestionIndex, setLocalQuestionIndex] = useState(0);
   const [includeCalculus, setIncludeCalculus] = useState(true);
+  const [showPartGuide, setShowPartGuide] = useState(false);
   const [subjectiveEnergy, setSubjectiveEnergy] = useState<
     SubjectiveEnergy | undefined
   >(undefined);
@@ -295,73 +296,18 @@ export default function ComprehensiveTestPage() {
     );
   }
 
-  // イントロ画面
+  // イントロ画面（スマホでもスクロール不要で即開始できるスリム構成）
   if (stage === "intro") {
     return (
-      <div className="space-y-6 max-w-lg mx-auto py-2">
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-6 shadow-sm space-y-5">
+      <div className="space-y-4 max-w-lg mx-auto py-2">
+        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
           <div className="space-y-1">
-            <span className="inline-block text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2.5 py-0.5 rounded-full">
-              4種総合テスト（全10問・約2分半〜4分）
-            </span>
-            <h1 className="text-xl font-bold text-gray-900 dark:text-white pt-1">
-              現在の集中力を多角的に計測します
+            <h1 className="text-xl font-bold text-gray-900 dark:text-white">
+              4種総合テスト
             </h1>
-            <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
-              実用的な英単語暗記・計算（微分積分対応）・英単語タイピング・本格エッセイ読解の4分野から、正答率と速度、集中の安定度をオフラインで測定します。
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              全10問・約3分で今の集中力を計測します
             </p>
-          </div>
-
-          {/* 計算パートの出題範囲切替 */}
-          <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-gray-200 dark:border-gray-700 space-y-2">
-            <div className="text-xs font-semibold text-gray-600 dark:text-gray-300">
-              計算パートの出題範囲
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setIncludeCalculus(true)}
-                className={`py-2 px-3 rounded-lg border text-xs font-semibold transition ${
-                  includeCalculus
-                    ? "bg-blue-600 border-blue-600 text-white"
-                    : "bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300"
-                }`}
-              >
-                微分・積分を含む（標準）
-              </button>
-              <button
-                type="button"
-                onClick={() => setIncludeCalculus(false)}
-                className={`py-2 px-3 rounded-lg border text-xs font-semibold transition ${
-                  !includeCalculus
-                    ? "bg-blue-600 border-blue-600 text-white"
-                    : "bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300"
-                }`}
-              >
-                四則・方程式のみ
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
-            {partFlow.map((part) => (
-              <div
-                key={part.key}
-                className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-700/60"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="text-blue-600 dark:text-blue-400">
-                    {part.icon}
-                  </div>
-                  <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-                    {part.title}
-                  </span>
-                </div>
-                <span className="text-xs font-medium text-gray-500">
-                  {part.count}問
-                </span>
-              </div>
-            ))}
           </div>
 
           {/* テスト開始前の主観的な元気度（5段階・スキップ可） */}
@@ -369,6 +315,30 @@ export default function ComprehensiveTestPage() {
             value={subjectiveEnergy}
             onChange={setSubjectiveEnergy}
           />
+
+          {/* 計算パートの微積ON/OFF（1行スリムトグル） */}
+          <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-gray-200 dark:border-gray-700">
+            <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">
+              計算パートに微分・積分を含める
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={includeCalculus}
+              onClick={() => setIncludeCalculus((prev) => !prev)}
+              className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                includeCalculus
+                  ? "bg-blue-600"
+                  : "bg-gray-300 dark:bg-gray-600"
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                  includeCalculus ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
 
           <button
             type="button"
@@ -378,15 +348,49 @@ export default function ComprehensiveTestPage() {
             <Play className="w-5 h-5" />
             <span>計測を開始する</span>
           </button>
-        </div>
 
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>ホームへ戻る</span>
-        </Link>
+          {/* 4パートの詳細（折りたたみ） */}
+          <div className="pt-1 border-t border-gray-100 dark:border-gray-700/60">
+            <button
+              type="button"
+              onClick={() => setShowPartGuide((prev) => !prev)}
+              aria-expanded={showPartGuide}
+              className="w-full py-1.5 flex items-center justify-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 transition"
+            >
+              <span>
+                {showPartGuide
+                  ? "出題内容を閉じる"
+                  : "出題内容を見る（4分野・全10問）"}
+              </span>
+              {showPartGuide ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
+
+            {showPartGuide && (
+              <div className="space-y-2 pt-2.5">
+                {partFlow.map((part) => (
+                  <div
+                    key={part.key}
+                    className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-700/60"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="text-blue-600 dark:text-blue-400">
+                        {part.icon}
+                      </div>
+                      <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">
+                        {part.title}
+                      </span>
+                    </div>
+                    <span className="text-xs text-gray-400">{part.count}問</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     );
   }

@@ -6,9 +6,9 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
-  ArrowLeft,
   Play,
   RotateCcw,
+  Home,
 } from "lucide-react";
 import { saveSession, getUserProfile } from "@/lib/storage";
 import { syncPendingData } from "@/lib/sync";
@@ -221,29 +221,22 @@ export default function TestPage() {
           </p>
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           <Link
             href="/"
-            className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-center transition"
+            className="py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-center transition text-sm inline-flex items-center justify-center gap-1.5"
           >
-            ホームへ戻る
+            <Home className="w-4 h-4" />
+            <span>ホームへ</span>
           </Link>
-          <div className="grid grid-cols-2 gap-2">
-            <Link
-              href="/history"
-              className="py-3 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium rounded-xl text-center transition text-sm"
-            >
-              履歴を確認する
-            </Link>
-            <button
-              type="button"
-              onClick={handleReset}
-              className="py-3 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium rounded-xl text-center transition text-sm inline-flex items-center justify-center gap-1.5"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>もう一度計測</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleReset}
+            className="py-3.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-semibold rounded-xl text-center transition text-sm inline-flex items-center justify-center gap-1.5"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>もう一度計測</span>
+          </button>
         </div>
       </div>
     );
@@ -251,17 +244,14 @@ export default function TestPage() {
 
   if (!hasStarted) {
     return (
-      <div className="space-y-5 max-w-md mx-auto py-4">
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-6 shadow-sm space-y-5">
+      <div className="space-y-4 max-w-md mx-auto py-4">
+        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
           <div className="space-y-1">
-            <span className="inline-block text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2.5 py-0.5 rounded-full">
-              クイック計測（全5問・約15秒）
-            </span>
-            <h1 className="text-xl font-bold text-gray-900 dark:text-white pt-1">
-              簡易計算テスト
+            <h1 className="text-xl font-bold text-gray-900 dark:text-white">
+              クイック計測
             </h1>
-            <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
-              5問の暗算を素早く正確に解答して、今の集中力を手軽にチェックします。
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              暗算5問・約15秒で手軽に集中力をチェックします
             </p>
           </div>
 
@@ -276,17 +266,9 @@ export default function TestPage() {
             className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow transition flex items-center justify-center gap-2 text-base"
           >
             <Play className="w-5 h-5" />
-            <span>クイック計測を開始する</span>
+            <span>計測を開始する</span>
           </button>
         </div>
-
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>ホームへ戻る</span>
-        </Link>
       </div>
     );
   }
