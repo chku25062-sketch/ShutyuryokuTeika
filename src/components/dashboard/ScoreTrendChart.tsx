@@ -57,7 +57,12 @@ export function ScoreTrendChart({ data }: ScoreTrendChartProps) {
       <div className="flex items-center justify-between text-xs px-3 py-1.5 rounded-lg bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-700/60">
         <span className="text-gray-500 dark:text-gray-400">
           {activePoint.fullDateLabel}（
-          {activePoint.testMode === "comprehensive" ? "4種総合" : "クイック"}）
+          {activePoint.testMode === "study"
+            ? "演習"
+            : activePoint.testMode === "comprehensive"
+            ? "4種総合"
+            : "クイック"}
+          ）
         </span>
         <span className="font-bold text-blue-600 dark:text-blue-400">
           {activePoint.score}点

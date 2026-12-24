@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { validateAuthCredentials, formatAuthErrorMessage } from "./auth";
+import {
+  validateAuthCredentials,
+  validateEmailOnly,
+  formatAuthErrorMessage,
+} from "./auth";
 
 describe("認証バリデーションロジック", () => {
   it("有効なメールアドレスと6文字以上のパスワードを受け入れること", () => {
@@ -47,5 +51,19 @@ describe("認証エラーメッセージ変換", () => {
     expect(formatAuthErrorMessage("User already registered")).toContain(
       "すでに登録されています"
     );
+    expect(
+      formatAuthErrorMessage("Unsupported provider: provider is not enabled")
+    ).toContain("Googleログインがまだ有効化されていません");
+    expect(formatAuthErrorMessage("Email link is invalid or has expired")).toContain(
+      "有効期限"
+    );
+    expect(formatAuthErrorMessage("both auth code and code verifier should be non-empty")).toContain(
+      "別の端末"
+    );
+  });
+
+  it("メールアドレス単体バリデーションが正しく動作すること", () => {
+    expect(validateEmailOnly("  test@example.com ").ok).toBe(true);
+    expect(validateEmailOnly("not-an-email").ok).toBe(false);
   });
 });

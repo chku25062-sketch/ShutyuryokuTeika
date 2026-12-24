@@ -101,9 +101,89 @@ export const LocalSettingsSchema = z.object({
 });
 export type LocalSettings = z.infer<typeof LocalSettingsSchema>;
 
-// テストモード（第9回クイック計測 / 第10回4種総合テスト）
-export const TestModeSchema = z.enum(["quick", "comprehensive"]);
+// テストモード（第9回クイック / 第10回4種総合 / 第13回マイ演習・標準演習）
+export const TestModeSchema = z.enum(["quick", "comprehensive", "study"]);
 export type TestMode = z.infer<typeof TestModeSchema>;
+
+// 崩れ方原因タグ（ミス・フリーズ発生時に結果画面から1タップ任意記録）
+export const LapseReasonSchema = z.enum([
+  "careless_mistake",
+  "skimming",
+  "distracted",
+  "sleepy",
+  "knowledge_gap",
+]);
+export type LapseReason = z.infer<typeof LapseReasonSchema>;
+
+export const LAPSE_REASON_LABELS: Record<LapseReason, string> = {
+  careless_mistake: "単純・符号ミス",
+  skimming: "読み飛ばし",
+  distracted: "別のことを考えた",
+  sleepy: "眠気・疲労",
+  knowledge_gap: "知識・解法不足",
+};
+
+// 1問ごとの集中カーブ生ログ
+export const QuestionLogSchema = z.object({
+  index: z.number().int().min(1),
+  responseSec: z.number().min(0).max(120),
+  isCorrect: z.boolean(),
+  replayCount: z.number().int().min(0).optional(), // リスニング聴き直し回数
+});
+export type QuestionLog = z.infer<typeof QuestionLogSchema>;
+
+// 1演習内の集中カーブ分析サマリー
+export const FadeStatusSchema = z.enum(["sustained", "slowing", "dropped"]);
+export type FadeStatus = z.infer<typeof FadeStatusSchema>;
+
+export const FocusCurveSummarySchema = z.object({
+  firstHalfAvgSec: z.number().min(0),
+  secondHalfAvgSec: z.number().min(0),
+  firstHalfAccuracy: z.number().min(0).max(100),
+  secondHalfAccuracy: z.number().min(0).max(100),
+  medianSec: z.number().min(0),
+  maxStreak: z.number().int().min(0),
+  freezeCount: z.number().int().min(0),
+  freezeIndices: z.array(z.number().int().min(1)),
+  fadeStatus: FadeStatusSchema,
+  fadeStartIndex: z.number().int().min(1).nullable(),
+  observationComment: z.string(),
+});
+export type FocusCurveSummary = z.infer<typeof FocusCurveSummarySchema>;
+
+// 演習問題（2〜6択＋任意本文パッセージ・任意英語音声読み上げ・任意解説）
+export const StudyQuestionSchema = z.object({
+  id: z.string().min(1),
+  prompt: z.string().trim().min(1).max(600),
+  passage: z.string().trim().max(2000).optional(),
+  audioText: z.string().trim().max(1500).optional(),
+  audioLang: z.enum(["en-US", "ja-JP"]).optional(),
+  options: z.array(z.string().trim().min(1).max(200)).min(2).max(6),
+  correctIndex: z.number().int().min(0).max(5),
+  explanation: z.string().trim().max(600).optional(),
+});
+export type StudyQuestion = z.infer<typeof StudyQuestionSchema>;
+
+export const StudyDeckSourceSchema = z.enum([
+  "builtin",
+  "manual",
+  "ai_import",
+  "ai_generated",
+]);
+export type StudyDeckSource = z.infer<typeof StudyDeckSourceSchema>;
+
+export const StudyDeckSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().trim().min(1).max(60),
+  subject: z.string().trim().min(1).max(24),
+  folderPath: z.string().trim().max(80).optional(), // 例: "情報/AWS"（未設定時は subject をルートフォルダ扱い）
+  source: StudyDeckSourceSchema,
+  description: z.string().trim().max(200).optional(),
+  questions: z.array(StudyQuestionSchema).min(1).max(50),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type StudyDeck = z.infer<typeof StudyDeckSchema>;
 
 // 集中の安定度レベル（変動係数CVに基づく）
 export const StabilityLevelSchema = z.enum(["stable", "moderate", "unstable"]);
@@ -168,6 +248,12 @@ export const TestSessionRecordSchema = z.object({
   synced: z.boolean().optional(),
   durationSec: z.number().min(0).optional(),
   metrics: SessionMetricsSchema.optional(),
+  // 第13回拡張フィールド（後方互換のためオプショナル）
+  deckId: z.string().optional(),
+  deckTitle: z.string().optional(),
+  questionLogs: z.array(QuestionLogSchema).optional(),
+  focusCurve: FocusCurveSummarySchema.optional(),
+  lapseReason: LapseReasonSchema.optional(),
 });
 export type TestSessionRecord = z.infer<typeof TestSessionRecordSchema>;
 

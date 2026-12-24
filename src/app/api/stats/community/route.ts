@@ -18,7 +18,12 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const modeParam = searchParams.get("mode");
-  const targetMode = modeParam === "all" ? "all" : "comprehensive";
+  const targetMode =
+    modeParam === "all"
+      ? "all"
+      : modeParam === "study"
+      ? "study"
+      : "comprehensive";
 
   try {
     const supabase = createClient(url, anonKey, {

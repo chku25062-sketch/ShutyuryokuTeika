@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Play,
-  Zap,
   CheckCircle2,
   AlertCircle,
   Clock,
@@ -24,6 +23,7 @@ import {
   SUB_TEST_LABELS,
 } from "@/lib/score";
 import {
+  LAPSE_REASON_LABELS,
   SUBJECTIVE_ENERGY_LABELS,
   SubTestKey,
   TestSessionRecord,
@@ -76,12 +76,14 @@ export default function HomePage() {
     <div className="space-y-6 max-w-lg mx-auto py-2">
       {/* 現在のコンディション（基本はコンパクト表示・詳細は折りたたみ） */}
       <section className="bg-white dark:bg-gray-800/70 border border-gray-200 dark:border-gray-700 rounded-2xl p-5 sm:p-6 shadow-sm">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-xs font-semibold text-gray-500 dark:text-gray-400 tracking-wider">
-            現在のコンディション
+        <div className="flex items-center justify-between mb-3 gap-2">
+          <h2 className="text-xs font-semibold text-gray-500 dark:text-gray-400 tracking-wider truncate">
+            {latestSession?.deckTitle
+              ? `直近の観察：${latestSession.deckTitle}`
+              : "現在のコンディション"}
           </h2>
           {latestSession && (
-            <span className="text-xs text-gray-400">
+            <span className="text-xs text-gray-400 flex-shrink-0">
               {new Date(latestSession.createdAt).toLocaleTimeString("ja-JP", {
                 hour: "2-digit",
                 minute: "2-digit",
@@ -155,8 +157,32 @@ export default function HomePage() {
             {showDetails && (
               <div className="space-y-3 pt-1">
                 <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300 leading-relaxed bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3.5 border border-gray-100 dark:border-gray-700/60">
-                  {feedback.actionAdvice}
+                  {latestSession.focusCurve?.observationComment ??
+                    feedback.actionAdvice}
                 </p>
+
+                {latestSession.focusCurve && (
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="p-2 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-700/60">
+                      <div className="text-[10px] text-gray-400">平均秒数</div>
+                      <div className="text-xs font-bold text-gray-800 dark:text-gray-200">
+                        {latestSession.metrics?.avgResponseSec ?? "-"}秒
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-700/60">
+                      <div className="text-[10px] text-gray-400">連続正解</div>
+                      <div className="text-xs font-bold text-gray-800 dark:text-gray-200">
+                        {latestSession.focusCurve.maxStreak}問
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-700/60">
+                      <div className="text-[10px] text-gray-400">フリーズ</div>
+                      <div className="text-xs font-bold text-gray-800 dark:text-gray-200">
+                        {latestSession.focusCurve.freezeCount}回
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {latestSession.subjectiveEnergy !== undefined && subjectiveGap && (
                   <div className="flex items-center justify-between gap-2 text-xs px-3 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-700/60">
@@ -177,6 +203,17 @@ export default function HomePage() {
                       }`}
                     >
                       {subjectiveGap.badgeLabel}
+                    </span>
+                  </div>
+                )}
+
+                {latestSession.lapseReason && (
+                  <div className="flex items-center justify-between text-xs px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-700/60">
+                    <span className="text-gray-500 dark:text-gray-400">
+                      崩れ方の自己メモ
+                    </span>
+                    <span className="font-semibold text-gray-700 dark:text-gray-200">
+                      {LAPSE_REASON_LABELS[latestSession.lapseReason]}
                     </span>
                   </div>
                 )}
@@ -217,34 +254,24 @@ export default function HomePage() {
           <div className="py-5 text-center space-y-1.5">
             <p className="text-sm text-gray-600 dark:text-gray-300 font-medium">
               {hasLegacyOnly
-                ? "最新の基準での計測記録がまだありません"
-                : "まだ計測記録がありません"}
+                ? "最新の基準での観察記録がまだありません"
+                : "まだ観察記録がありません"}
             </p>
             <p className="text-xs text-gray-400">
-              下のボタンから今の集中力を計測してみましょう。
+              演習を解いて、どこで集中が途切れるかを観察してみましょう。
             </p>
           </div>
         )}
       </section>
 
-      {/* 計測アクションのみ（分析・履歴・設定は上部ヘッダーに集約） */}
-      <div className="flex flex-col gap-3">
-        <Link
-          href="/test/comprehensive"
-          className="w-full py-4 px-6 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-center shadow transition flex items-center justify-center gap-2 text-base"
-        >
-          <Play className="w-5 h-5" />
-          <span>4種総合テストで計測する</span>
-        </Link>
-
-        <Link
-          href="/test"
-          className="w-full py-3 px-4 bg-white hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 font-medium rounded-xl text-center transition text-sm flex items-center justify-center gap-1.5"
-        >
-          <Zap className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-          <span>クイック計測（全5問・約15秒）</span>
-        </Link>
-      </div>
+      {/* 単一アクション：問題に取り組む（演習ディレクトリへ遷移） */}
+      <Link
+        href="/decks"
+        className="w-full py-4 px-6 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-center shadow transition flex items-center justify-center gap-2 text-base"
+      >
+        <Play className="w-5 h-5" />
+        <span>問題に取り組む</span>
+      </Link>
     </div>
   );
 }

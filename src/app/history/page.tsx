@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   Layers,
+  Play,
 } from "lucide-react";
 import {
   getAllSessions,
@@ -22,6 +23,7 @@ import {
   SUB_TEST_LABELS,
 } from "@/lib/score";
 import {
+  LAPSE_REASON_LABELS,
   SUBJECTIVE_ENERGY_LABELS,
   SubTestKey,
   TestSessionRecord,
@@ -101,13 +103,14 @@ export default function HistoryPage() {
       )}
 
       {visibleSessions.length === 0 ? (
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-8 text-center space-y-3">
+        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-8 text-center space-y-4">
           <p className="text-sm text-gray-500">まだ測定履歴がありません。</p>
           <Link
-            href="/test/comprehensive"
-            className="inline-block py-2.5 px-5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl transition"
+            href="/decks"
+            className="inline-flex items-center gap-2 py-3 px-5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl transition"
           >
-            4種総合テストを計測する
+            <Play className="w-4 h-4" />
+            <span>問題に取り組む</span>
           </Link>
         </div>
       ) : (
@@ -115,6 +118,7 @@ export default function HistoryPage() {
           {visibleSessions.map((item) => {
             const fb = getFeedbackForScore(item.totalScore);
             const isComprehensive = item.testMode === "comprehensive";
+            const isStudy = item.testMode === "study";
             const isCurrent = isCurrentVersionSession(item);
             const isExpanded = Boolean(expandedIds[item.id]);
             const stability = item.metrics
@@ -157,13 +161,17 @@ export default function HistoryPage() {
                         {dateStr} {timeStr}
                       </span>
                       <span
-                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                          isComprehensive
+                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full truncate max-w-[160px] ${
+                          isStudy || isComprehensive
                             ? "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
                             : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300"
                         }`}
                       >
-                        {isComprehensive ? "4種総合" : "クイック"}
+                        {isStudy
+                          ? item.deckTitle ?? "演習"
+                          : isComprehensive
+                          ? "4種総合"
+                          : "クイック"}
                       </span>
                       {!isCurrent && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300">
@@ -223,8 +231,31 @@ export default function HistoryPage() {
                 {isExpanded && (
                   <div className="px-4 pb-4 pt-2 border-t border-gray-100 dark:border-gray-700/60 space-y-3 bg-gray-50/50 dark:bg-gray-900/30">
                     <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
-                      {fb.actionAdvice}
+                      {item.focusCurve?.observationComment ?? fb.actionAdvice}
                     </p>
+
+                    {isStudy && item.focusCurve && (
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <div className="text-center py-1.5 px-1 rounded-lg bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700/60">
+                          <div className="text-[10px] text-gray-400">平均秒数</div>
+                          <div className="text-xs font-bold text-gray-800 dark:text-gray-200">
+                            {item.metrics?.avgResponseSec ?? "-"}秒
+                          </div>
+                        </div>
+                        <div className="text-center py-1.5 px-1 rounded-lg bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700/60">
+                          <div className="text-[10px] text-gray-400">連続正解</div>
+                          <div className="text-xs font-bold text-gray-800 dark:text-gray-200">
+                            {item.focusCurve.maxStreak}問
+                          </div>
+                        </div>
+                        <div className="text-center py-1.5 px-1 rounded-lg bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700/60">
+                          <div className="text-[10px] text-gray-400">フリーズ</div>
+                          <div className="text-xs font-bold text-gray-800 dark:text-gray-200">
+                            {item.focusCurve.freezeCount}回
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     {isComprehensive && (
                       <div className="grid grid-cols-4 gap-1.5">
@@ -255,6 +286,11 @@ export default function HistoryPage() {
                         <span>
                           開始前の体感：
                           {SUBJECTIVE_ENERGY_LABELS[item.subjectiveEnergy]}
+                        </span>
+                      )}
+                      {item.lapseReason && (
+                        <span>
+                          原因メモ：{LAPSE_REASON_LABELS[item.lapseReason]}
                         </span>
                       )}
                     </div>

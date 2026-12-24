@@ -207,6 +207,19 @@ describe("1時間刻み・7×24ヒートマップ集計ロジック", () => {
     expect(res.gapSummary.alignedCount).toBe(1);
     expect(res.gapSummary.insightMessage).toContain("76点");
     expect(res.gapSummary.insightMessage).toContain("48点");
+
+    // 曜日×時刻 主観ズレヒートマップのセル判定も検証
+    expect(res.gapHeatmapCells).toHaveLength(168);
+    expect(res.filledGapHeatmapCells).toBe(4);
+    const thu10 = res.gapHeatmapCells.find(
+      (c) => c.dayIndex === 4 && c.hour === 10
+    );
+    expect(thu10?.dominantGap).toBe("underestimated");
+    expect(thu10?.averageEnergy).toBe(2);
+    const fri22 = res.gapHeatmapCells.find(
+      (c) => c.dayIndex === 5 && c.hour === 22
+    );
+    expect(fri22?.dominantGap).toBe("overestimated");
   });
 
   it("みんなの元気度別集計を1〜5の配列形式へ変換できること", () => {

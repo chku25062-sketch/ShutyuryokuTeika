@@ -1,18 +1,27 @@
 import {
   AgeGroup,
   CURRENT_TEST_VERSION,
+  LapseReason,
   LEGACY_TEST_VERSION,
   LocalSettings,
   LocalSettingsSchema,
+  StudyDeck,
+  StudyDeckSchema,
+  StudyDeckSource,
+  StudyQuestion,
   TestSessionRecord,
   TestSessionRecordSchema,
   UserCategory,
   UserProfile,
   UserProfileSchema,
 } from "@/types";
+import { normalizeFolderPath } from "@/lib/decks/folderTree";
 
 const SESSIONS_STORAGE_KEY = "shutyuryoku_sessions_v1";
 const SEEN_READING_TEMPLATES_KEY = "shutyuryoku_seen_reading_v1";
+const SEEN_ENGLISH_PASSAGES_KEY = "shutyuryoku_seen_english_v1";
+const CUSTOM_DECKS_STORAGE_KEY = "shutyuryoku_decks_v1";
+const CUSTOM_FOLDERS_STORAGE_KEY = "shutyuryoku_folders_v1";
 const PROFILE_STORAGE_KEY = "shutyuryoku_profile_v1";
 const ANONYMOUS_ID_STORAGE_KEY = "shutyuryoku_anonymous_id_v1";
 const SETTINGS_STORAGE_KEY = "shutyuryoku_settings_v1";
@@ -379,4 +388,329 @@ export function saveLocalSettings(input: {
   }
 
   return validated;
+}
+
+/**
+ * 同一パック（deckId）の現行バージョン履歴を新しい順で取得する
+ */
+export function getSessionsByDeckId(deckId: string): TestSessionRecord[] {
+  return getCurrentVersionSessions().filter((s) => s.deckId === deckId);
+}
+
+/**
+ * 既存セッションへ「崩れ方原因（lapseReason）」を後から1タップ追記する
+ */
+export function updateSessionLapseReason(
+  sessionId: string,
+  lapseReason: LapseReason | undefined
+): void {
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    const updated = getAllSessions().map((s) =>
+      s.id === sessionId ? { ...s, lapseReason } : s
+    );
+    storage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(updated));
+  } catch (e) {
+    console.error("Failed to update lapse reason", e);
+  }
+}
+
+/**
+ * 直近に出題した英語リスニングパッセージIDを取得する
+ */
+export function getSeenEnglishPassageIds(): string[] {
+  const storage = getStorage();
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(SEEN_ENGLISH_PASSAGES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === "string");
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 出題した英語リスニングパッセージIDを記録する（最大6件保持して連続重複回避）
+ */
+export function recordSeenEnglishPassageIds(ids: string[]): void {
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    const prev = getSeenEnglishPassageIds();
+    const merged = Array.from(new Set([...ids, ...prev])).slice(0, 6);
+    storage.setItem(SEEN_ENGLISH_PASSAGES_KEY, JSON.stringify(merged));
+  } catch (e) {
+    console.error("Failed to save english passage history", e);
+  }
+}
+
+/**
+ * ローカル保存されたマイ演習パック一覧を取得する（更新日時降順）
+ */
+export function getAllCustomDecks(): StudyDeck[] {
+  const storage = getStorage();
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(CUSTOM_DECKS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const valid: StudyDeck[] = [];
+    for (const item of parsed) {
+      const res = StudyDeckSchema.safeParse(item);
+      if (res.success) valid.push(res.data);
+    }
+    return valid.sort(
+      (a, b) =>
+        new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+    );
+  } catch (e) {
+    console.error("Failed to load custom decks", e);
+    return [];
+  }
+}
+
+/**
+ * ID指定でマイ演習パックを取得する
+ */
+export function getCustomDeckById(deckId: string): StudyDeck | null {
+  return getAllCustomDecks().find((d) => d.id === deckId) ?? null;
+}
+
+/**
+ * マイ演習パックを新規保存または上書き更新する（ローカル専用・Zod検証付き）
+ */
+export function saveCustomDeck(input: {
+  id?: string;
+  title: string;
+  subject: string;
+  folderPath?: string;
+  source: StudyDeckSource;
+  description?: string;
+  questions: StudyQuestion[];
+}): StudyDeck {
+  const now = new Date().toISOString();
+  const existingDecks = getAllCustomDecks();
+  const existing = input.id
+    ? existingDecks.find((d) => d.id === input.id)
+    : undefined;
+
+  const cleanSubject = input.subject.trim() || "一般";
+  const cleanFolderPath = normalizeFolderPath(
+    input.folderPath ?? existing?.folderPath ?? cleanSubject
+  );
+
+  const candidate: StudyDeck = {
+    id: existing?.id ?? input.id ?? `deck-${generateUuid().slice(0, 8)}`,
+    title: input.title.trim(),
+    subject: cleanSubject,
+    folderPath: cleanFolderPath || cleanSubject,
+    source: input.source,
+    description: input.description?.trim() || undefined,
+    questions: input.questions,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  };
+
+  const validated = StudyDeckSchema.parse(candidate);
+  const storage = getStorage();
+  if (!storage) return validated;
+
+  try {
+    const nextDecks = [
+      validated,
+      ...existingDecks.filter((d) => d.id !== validated.id),
+    ];
+    storage.setItem(CUSTOM_DECKS_STORAGE_KEY, JSON.stringify(nextDecks));
+    if (validated.folderPath) {
+      addCustomFolder(validated.folderPath);
+    }
+  } catch (e) {
+    console.error("Failed to save custom deck", e);
+  }
+
+  return validated;
+}
+
+/**
+ * マイ演習パックを削除する
+ */
+export function deleteCustomDeck(deckId: string): void {
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    const remaining = getAllCustomDecks().filter((d) => d.id !== deckId);
+    storage.setItem(CUSTOM_DECKS_STORAGE_KEY, JSON.stringify(remaining));
+  } catch (e) {
+    console.error("Failed to delete custom deck", e);
+  }
+}
+
+/**
+ * マイ演習パックの保存先フォルダを移動する
+ */
+export function moveCustomDeckToFolder(
+  deckId: string,
+  targetFolderPath: string
+): void {
+  const storage = getStorage();
+  if (!storage) return;
+  const normalized = normalizeFolderPath(targetFolderPath) || "未分類";
+  const rootSubject = normalized.split("/")[0] || "一般";
+  try {
+    const updated = getAllCustomDecks().map((d) =>
+      d.id === deckId
+        ? {
+            ...d,
+            folderPath: normalized,
+            subject: rootSubject,
+            updatedAt: new Date().toISOString(),
+          }
+        : d
+    );
+    storage.setItem(CUSTOM_DECKS_STORAGE_KEY, JSON.stringify(updated));
+    addCustomFolder(normalized);
+  } catch (e) {
+    console.error("Failed to move deck", e);
+  }
+}
+
+/**
+ * ユーザーが作成したカスタムフォルダパス一覧を取得する
+ */
+export function getAllCustomFolders(): string[] {
+  const storage = getStorage();
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(CUSTOM_FOLDERS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(
+      new Set(
+        parsed
+          .filter((item): item is string => typeof item === "string")
+          .map((p) => normalizeFolderPath(p))
+          .filter(Boolean)
+      )
+    );
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 新しいフォルダ（サブフォルダ含む）を登録する
+ */
+export function addCustomFolder(rawPath: string): string | null {
+  const normalized = normalizeFolderPath(rawPath);
+  if (!normalized) return null;
+  const storage = getStorage();
+  if (!storage) return normalized;
+  try {
+    const current = getAllCustomFolders();
+    if (!current.includes(normalized)) {
+      storage.setItem(
+        CUSTOM_FOLDERS_STORAGE_KEY,
+        JSON.stringify([...current, normalized])
+      );
+    }
+  } catch (e) {
+    console.error("Failed to add folder", e);
+  }
+  return normalized;
+}
+
+/**
+ * フォルダ名（および配下サブフォルダ・パックのパス）を一括変更する
+ */
+export function renameCustomFolder(
+  oldRawPath: string,
+  newRawPath: string
+): boolean {
+  const oldPath = normalizeFolderPath(oldRawPath);
+  const newPath = normalizeFolderPath(newRawPath);
+  if (!oldPath || !newPath || oldPath === newPath) return false;
+  const storage = getStorage();
+  if (!storage) return false;
+
+  const replacePrefix = (p: string): string => {
+    if (p === oldPath) return newPath;
+    if (p.startsWith(`${oldPath}/`)) {
+      return `${newPath}${p.slice(oldPath.length)}`;
+    }
+    return p;
+  };
+
+  try {
+    const nextFolders = Array.from(
+      new Set(
+        getAllCustomFolders()
+          .map(replacePrefix)
+          .concat(newPath)
+          .map((p) => normalizeFolderPath(p))
+          .filter(Boolean)
+      )
+    );
+    storage.setItem(CUSTOM_FOLDERS_STORAGE_KEY, JSON.stringify(nextFolders));
+
+    const nextDecks = getAllCustomDecks().map((d) => {
+      const currentPath = normalizeFolderPath(d.folderPath ?? d.subject);
+      const replaced = replacePrefix(currentPath);
+      if (replaced !== currentPath) {
+        return {
+          ...d,
+          folderPath: replaced,
+          subject: replaced.split("/")[0] || d.subject,
+        };
+      }
+      return d;
+    });
+    storage.setItem(CUSTOM_DECKS_STORAGE_KEY, JSON.stringify(nextDecks));
+    return true;
+  } catch (e) {
+    console.error("Failed to rename folder", e);
+    return false;
+  }
+}
+
+/**
+ * フォルダを削除する（中のパックは消さずに親フォルダまたは「未分類」へ安全に退避）
+ */
+export function deleteCustomFolder(rawPath: string): void {
+  const target = normalizeFolderPath(rawPath);
+  if (!target) return;
+  const storage = getStorage();
+  if (!storage) return;
+
+  const parentSegments = target.split("/").slice(0, -1);
+  const fallbackFolder =
+    parentSegments.length > 0 ? parentSegments.join("/") : "未分類";
+  const fallbackSubject = parentSegments[0] || "一般";
+
+  try {
+    const nextFolders = getAllCustomFolders().filter(
+      (f) => f !== target && !f.startsWith(`${target}/`)
+    );
+    storage.setItem(CUSTOM_FOLDERS_STORAGE_KEY, JSON.stringify(nextFolders));
+
+    const nextDecks = getAllCustomDecks().map((d) => {
+      const currentPath = normalizeFolderPath(d.folderPath ?? d.subject);
+      if (currentPath === target || currentPath.startsWith(`${target}/`)) {
+        return {
+          ...d,
+          folderPath: fallbackFolder,
+          subject: fallbackSubject,
+        };
+      }
+      return d;
+    });
+    storage.setItem(CUSTOM_DECKS_STORAGE_KEY, JSON.stringify(nextDecks));
+  } catch (e) {
+    console.error("Failed to delete folder", e);
+  }
 }

@@ -50,6 +50,9 @@ export function HeaderNav() {
       <Link href="/" className={linkClass("/")}>
         ホーム
       </Link>
+      <Link href="/decks" className={linkClass("/decks")}>
+        演習
+      </Link>
       <Link href="/dashboard" className={linkClass("/dashboard")}>
         分析
       </Link>
@@ -57,7 +60,7 @@ export function HeaderNav() {
         履歴
       </Link>
       <Link href="/profile" className={linkClass("/profile")}>
-        設定
+        ユーザー
       </Link>
       <Link
         href="/login"

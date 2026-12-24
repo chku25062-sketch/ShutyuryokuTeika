@@ -142,3 +142,58 @@
 - **分析（`/dashboard`）**: 常設同期バーをヘッダー右上の同期アイコンボタン（未同期ドット付き）へ縮約し、KPIを3指標帯へ整理。下部カードは1枚の中でサブタブ切替（自分：`元気度・主観ズレ / 4能力バランス`、みんな：`元気度別 / 分類別 / 年代別`）に統合。
 - **履歴（`/history`）**: 一覧を1行サマリー＋タップ展開アコーディオンへ変更し、旧方式フィルタバーは旧データが存在する時のみ表示。
 - **設定（`/profile`）**: 冗長な補足文・開発経緯ボックス・重複する戻るリンクを削減。
+
+---
+
+## 8. ログイン機能の課題調査と改善計画（第12回アディショナル調査）
+
+現在の認証実装（`src/app/login/page.tsx`・`src/lib/supabase.ts`・`src/lib/auth.ts`・`src/lib/sync.ts`）を精査した結果、以下の **6つの技術的・UX的課題** が特定された。
+
+### 8.1 特定された主な課題（実測トラブル：PC新規登録→スマホ確認リンク経由で双方ログイン不可）
+- **発生事象の原因分析**:
+  1. PCで新規登録した際、`signUp()` に `emailRedirectTo` が未指定だったため、Supabase 初期設定の **Site URL（`http://localhost:3000`）** が確認メールの遷移先になった。
+  2. スマホのメールアプリから確認リンクを開いた際、`http://localhost:3000` に飛ばされてスマホでは到達できず、スマホ側でセッション確立（ログイン）ができなかった。
+  3. また、別端末（スマホ）で確認リンクを踏んでも PC 側の画面は自動でログイン状態にならないうえ、コールバック専用画面や再ログイン案内、既存メール再登録検知（`identities.length === 0`）がなかったため、PC側でもログイン完了に至れなかった。
+
+1. **確認メールのリダイレクト先（`emailRedirectTo`）未指定とコールバック未整備【最重要】**
+   - `signUp()` 実行時に `options.emailRedirectTo` を渡しておらず、Supabase 側の初期 Site URL（`http://localhost:3000`）へ飛ばされるケースが発生する（スマホや本番環境から登録すると確認リンクを開いた際に接続不能になる）。
+   - 確認リンクを開いた後の URL パラメータ（`code` / `error_description`）を受け取ってセッション確定・エラー通知を行う認証コールバック処理（`/auth/callback` 等）および「確認メール再送信」機能が存在しない。
+2. **既存メールアドレス再登録時のサイレント擬似成功（Supabase仕様の罠）**
+   - Supabase Auth はセキュリティ仕様上、既に登録済みのメールで `signUp()` してもエラーを返さず `data.user.identities` が空配列（`[]`）で返る。
+   - 現行コードではこれを検知していないため、登録済みアドレスでも「確認メールを送信しました」と誤表示され、実際にはメールが届かず詰まる。
+3. **ログイン時の同期結果フィードバック欠如 ＆ プロフィール取得（下り同期）の未実装**
+   - `login/page.tsx` で `void syncPendingData()` を非同期投げっぱなしにしており、同期成否・取得件数がユーザーに見えない。
+   - `sync.ts` では `profiles` のアップロード（ローカル→クラウド）のみで、**クラウド→ローカルへのプロフィール復元** が未実装のため、別端末でログインしても表示名・属性・年代が引き継がれない。
+4. **パスワード再設定（忘れた場合）の導線がない**
+   - `resetPasswordForEmail` および新パスワード入力画面が未実装。
+5. **Supabase 側の設定・無料枠レート制限の落とし穴**
+   - Supabase 標準メール送信は無料枠で **1時間あたり約2通** の制限があり、テスト中に連続登録すると `email rate limit exceeded` で送信不可になる。
+   - Supabase Dashboard > Authentication > URL Configuration に本番URL（`https://shutyuryoku-teika.vercel.app/**`）が登録されていないと確認メールやパスワードリセットのリダイレクトが拒否される。
+6. **ログイン画面のUI整理不足**
+   - `/login` には下部の「認証バックエンド接続状態」ボックスや重複する「ホームへ戻る」が残っており、他画面のスリム化方針と不整合。また新規登録時のパスワード誤入力防止（確認欄または明確な表示切替）が弱い。
+
+### 8.2 改善ステップ案（ユーザー確認後に着手）
+1. **Supabase URL設定の確認 & メール認証方針の決定**:
+   - Supabase Dashboard > Authentication > URL Configuration で Site URL に `https://shutyuryoku-teika.vercel.app`、Redirect URLs に本番＆ローカルURLを設定する（必要に応じて開発検証中の「Confirm email」ON/OFF方針も決定）。
+2. **認証フローの堅牢化（`src/app/login/page.tsx`・`src/app/auth/callback/page.tsx`・`src/lib/auth.ts`）**:
+   - `signUp()` に `options: { emailRedirectTo: `${window.location.origin}/auth/callback` }` を指定。
+   - `data.user?.identities?.length === 0` を検知し、「このメールアドレスはすでに登録されています。ログインをお試しください」と明示。
+   - 確認メール再送信（`supabase.auth.resend`）およびパスワードリセット（`resetPasswordForEmail` ＋ `/auth/reset-password`）を実装。
+   - URL のエラーパラメータ（期限切れ・無効リンク等）を日本語で分かりやすく表示。
+3. **ログイン時の双方向同期強化（`src/lib/sync.ts`）**:
+   - `profiles` のクラウド→ローカル復元を追加し、ログイン直後に `await syncPendingData()` の結果（アップロード／取得件数）を画面へ明示表示する。
+4. **ログイン画面のUIスリム化**:
+   - 内部向け「認証バックエンド接続状態」ボックスと重複する「ホームへ戻る」リンクを削除し、他画面と統一感のあるシンプルな構成へ整理する。
+
+### 8.3 Googleアカウントログイン（Supabase Auth + Google OAuth）導入【実装済み】
+- **採用メリット**:
+  - 確認メール待ち・パスワード管理・PC↔スマホ間の確認リンク移動が一切不要になり、1タップで即ログイン可能。
+  - Supabase 無料枠のメール送信制限（1時間約2通）を完全に回避できる。
+  - 利用料金は完全無料（Google Cloud OAuth クライアント・Supabase Google Provider ともに無料）。
+- **アプリ側実装（完了）**:
+  - `/login` の最上部に **「Googleアカウントでログイン」** ボタンを主導線として配置し、メール／パスワードログイン・新規登録（`emailRedirectTo` 指定・既存メール検知・確認メール再送）・パスワード再設定を折りたたみ補助導線として整備。
+  - 認証コールバック画面 **`/auth/callback`** を新設し、Google OAuth・メール確認・パスワード再設定リンクの復帰処理と自動同期を実装。
+  - `src/lib/sync.ts` にクラウド `profiles` → ローカルへのプロフィール復元を追加。
+- **外部設定（初回のみ・約5〜10分）**:
+  - Google Cloud Console で OAuth 2.0 クライアントID（ウェブアプリケーション）を作成し、承認済みリダイレクトURIへ `https://<project-ref>.supabase.co/auth/v1/callback` を登録（基本プロフィールのみのため審査なしで本番公開可能）。
+  - Supabase Dashboard > Authentication > Providers > Google に Client ID / Client Secret を設定し、URL Configuration に本番＆ローカルの Redirect URLs を登録。

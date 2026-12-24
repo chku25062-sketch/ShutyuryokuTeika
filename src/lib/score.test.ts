@@ -11,7 +11,11 @@ import {
   getFeedbackForScore,
   getStabilityFeedback,
   evaluateSubjectiveGap,
+  analyzeFocusCurve,
+  calculateStudyFocusScore,
+  compareDeckProgress,
 } from "./score";
+import { TestSessionRecord } from "@/types";
 
 describe("パフォーマンス集中力スコア算出ロジック（正答率×所要時間）", () => {
   it("基準時間以内で全問正解した場合、100点となること", () => {
@@ -143,7 +147,7 @@ describe("行動フィードバック判定ロジック", () => {
   it("75点以上でhighのフィードバックを返すこと", () => {
     const feedback = getFeedbackForScore(80);
     expect(feedback.type).toBe("high");
-    expect(feedback.actionAdvice).toContain("重い課題");
+    expect(feedback.title).toBe("集中安定");
   });
 
   it("50点〜74点でmediumのフィードバックを返すこと", () => {
@@ -154,7 +158,107 @@ describe("行動フィードバック判定ロジック", () => {
   it("49点以下でlowのフィードバックを返すこと", () => {
     const feedback = getFeedbackForScore(40);
     expect(feedback.type).toBe("low");
-    expect(feedback.actionAdvice).toContain("休憩");
+    expect(feedback.actionAdvice).toContain("一息");
+  });
+});
+
+describe("集中カーブ分析・フリーズ検知・集中維持スコア・成長比較ロジック", () => {
+  it("全問安定して正解した場合はsustained・フリーズ0・最大連続数=全問数となること", () => {
+    const logs = [
+      { index: 1, responseSec: 2.0, isCorrect: true },
+      { index: 2, responseSec: 2.1, isCorrect: true },
+      { index: 3, responseSec: 1.9, isCorrect: true },
+      { index: 4, responseSec: 2.2, isCorrect: true },
+      { index: 5, responseSec: 2.0, isCorrect: true },
+      { index: 6, responseSec: 2.1, isCorrect: true },
+    ];
+    const curve = analyzeFocusCurve(logs);
+    expect(curve.fadeStatus).toBe("sustained");
+    expect(curve.freezeCount).toBe(0);
+    expect(curve.maxStreak).toBe(6);
+    expect(curve.fadeStartIndex).toBeNull();
+  });
+
+  it("中央値より大きく止まった問をフリーズ検知し、後半の失速とミスをdroppedと判定すること", () => {
+    const logs = [
+      { index: 1, responseSec: 2.0, isCorrect: true },
+      { index: 2, responseSec: 2.1, isCorrect: true },
+      { index: 3, responseSec: 1.9, isCorrect: true },
+      { index: 4, responseSec: 2.0, isCorrect: true },
+      { index: 5, responseSec: 6.5, isCorrect: false }, // フリーズ＆ミス
+      { index: 6, responseSec: 3.8, isCorrect: false },
+    ];
+    const curve = analyzeFocusCurve(logs);
+    expect(curve.freezeIndices).toContain(5);
+    expect(curve.freezeCount).toBe(1);
+    expect(curve.fadeStatus).toBe("dropped");
+    expect(curve.fadeStartIndex).toBe(5);
+    expect(curve.maxStreak).toBe(4);
+  });
+
+  it("問題種別に依存しない集中維持スコアが正確性・安定度・後半維持を正しく反映すること", () => {
+    const high = calculateStudyFocusScore({
+      accuracyRate: 100,
+      responseTimeCv: 0.12,
+      freezeCount: 0,
+      totalQuestions: 12,
+      fadeStatus: "sustained",
+    });
+    const low = calculateStudyFocusScore({
+      accuracyRate: 50,
+      responseTimeCv: 0.65,
+      freezeCount: 3,
+      totalQuestions: 12,
+      fadeStatus: "dropped",
+    });
+    expect(high).toBe(100);
+    expect(low).toBeLessThan(50);
+  });
+
+  it("同一パックの前回記録と比べ、解答スピード短縮と自己ベスト更新を正確に算出すること", () => {
+    const prev: TestSessionRecord = {
+      id: "11111111-1111-4111-8111-111111111111",
+      createdAt: "2026-12-20T10:00:00.000Z",
+      totalScore: 76,
+      subScores: { memory: 76, calculation: 76, typing: 76, reading: 76 },
+      contextTag: "normal",
+      feedbackType: "high",
+      testMode: "study",
+      testVersion: "2.0",
+      deckId: "builtin-math-sustain",
+      metrics: {
+        accuracyRate: 75,
+        avgResponseSec: 4.2,
+        responseTimeSd: 1.0,
+        responseTimeCv: 0.24,
+        stabilityLevel: "stable",
+      },
+      focusCurve: {
+        firstHalfAvgSec: 3.8,
+        secondHalfAvgSec: 4.6,
+        firstHalfAccuracy: 83,
+        secondHalfAccuracy: 67,
+        medianSec: 4.0,
+        maxStreak: 5,
+        freezeCount: 2,
+        freezeIndices: [8, 11],
+        fadeStatus: "dropped",
+        fadeStartIndex: 8,
+        observationComment: "",
+      },
+    };
+
+    const progress = compareDeckProgress(
+      { avgResponseSec: 2.9, accuracyRate: 92, maxStreak: 10, freezeCount: 0 },
+      [prev]
+    );
+    expect(progress.attemptCount).toBe(2);
+    expect(progress.avgSecDelta).toBe(-1.3);
+    expect(progress.isFastestSpeed).toBe(true);
+    expect(progress.accuracyDelta).toBe(17);
+    expect(progress.maxStreakDelta).toBe(5);
+    expect(progress.isBestStreak).toBe(true);
+    expect(progress.freezeDelta).toBe(-2);
   });
 });
 

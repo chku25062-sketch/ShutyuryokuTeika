@@ -1,8 +1,10 @@
 import {
   AgeGroup,
+  AgeGroupSchema,
   CURRENT_TEST_VERSION,
   TestSessionRecord,
   UserCategory,
+  UserCategorySchema,
   ContextTag,
   SubjectiveEnergy,
   SubjectiveEnergySchema,
@@ -20,6 +22,8 @@ import {
   isCurrentVersionSession,
   markSessionsAsSynced,
   mergeCloudSessions,
+  saveLocalSettings,
+  saveUserProfile,
 } from "@/lib/storage";
 
 export interface TelemetryRecordPayload {
@@ -70,7 +74,12 @@ export function buildTelemetryPayload(
       ageGroup: s.ageGroup,
       contextTag: s.contextTag,
       subjectiveEnergy: s.subjectiveEnergy,
-      testMode: s.testMode === "comprehensive" ? "comprehensive" : "quick",
+      testMode:
+        s.testMode === "comprehensive"
+          ? "comprehensive"
+          : s.testMode === "study"
+          ? "study"
+          : "quick",
       testVersion: CURRENT_TEST_VERSION,
       durationSec:
         typeof s.durationSec === "number"
@@ -197,17 +206,56 @@ export async function syncPendingData(): Promise<SyncOutcome> {
           downloadedCount = mergeCloudSessions(mapped);
         }
 
-        // プロフィール同期
-        const profile = getUserProfile();
-        if (profile) {
+        // プロフィール双方向同期（クラウド側が新しいまたはローカル未設定なら復元、そうでなければアップロード）
+        const localProfile = getUserProfile();
+        const { data: cloudProfile } = await supabase
+          .from("profiles")
+          .select(
+            "display_name, user_category, age_group, anonymous_stats_opt_in, updated_at"
+          )
+          .eq("id", userId)
+          .maybeSingle();
+
+        const cloudCat = cloudProfile
+          ? UserCategorySchema.safeParse(cloudProfile.user_category)
+          : null;
+        const cloudAge = cloudProfile
+          ? AgeGroupSchema.safeParse(cloudProfile.age_group)
+          : null;
+        const cloudUpdatedMs =
+          cloudProfile && typeof cloudProfile.updated_at === "string"
+            ? new Date(cloudProfile.updated_at).getTime()
+            : 0;
+        const localUpdatedMs = localProfile
+          ? new Date(localProfile.updatedAt).getTime()
+          : 0;
+
+        if (
+          cloudProfile &&
+          typeof cloudProfile.display_name === "string" &&
+          cloudProfile.display_name.trim().length > 0 &&
+          cloudCat?.success &&
+          (!localProfile || cloudUpdatedMs > localUpdatedMs)
+        ) {
+          saveUserProfile({
+            displayName: cloudProfile.display_name,
+            userCategory: cloudCat.data,
+            ageGroup: cloudAge?.success ? cloudAge.data : undefined,
+          });
+          if (typeof cloudProfile.anonymous_stats_opt_in === "boolean") {
+            saveLocalSettings({
+              anonymousStatsOptIn: cloudProfile.anonymous_stats_opt_in,
+            });
+          }
+        } else if (localProfile) {
           await supabase.from("profiles").upsert(
             {
               id: userId,
-              display_name: profile.displayName,
-              user_category: profile.userCategory,
-              age_group: profile.ageGroup ?? null,
+              display_name: localProfile.displayName,
+              user_category: localProfile.userCategory,
+              age_group: localProfile.ageGroup ?? null,
               anonymous_stats_opt_in: settings.anonymousStatsOptIn,
-              updated_at: profile.updatedAt,
+              updated_at: localProfile.updatedAt,
             },
             { onConflict: "id" }
           );

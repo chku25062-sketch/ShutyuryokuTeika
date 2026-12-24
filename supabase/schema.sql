@@ -53,7 +53,7 @@ create table if not exists public.test_sessions (
   user_category text,
   age_group text,
   feedback_type text not null check (feedback_type in ('high', 'medium', 'low')),
-  test_mode text not null default 'comprehensive' check (test_mode in ('quick', 'comprehensive')),
+  test_mode text not null default 'comprehensive' check (test_mode in ('quick', 'comprehensive', 'study')),
   test_version text not null default '2.0',
   duration_sec integer check (duration_sec is null or duration_sec >= 0),
   metrics jsonb
@@ -61,6 +61,8 @@ create table if not exists public.test_sessions (
 
 alter table public.test_sessions add column if not exists age_group text;
 alter table public.test_sessions add column if not exists subjective_energy smallint check (subjective_energy is null or subjective_energy between 1 and 5);
+alter table public.test_sessions drop constraint if exists test_sessions_test_mode_check;
+alter table public.test_sessions add constraint test_sessions_test_mode_check check (test_mode in ('quick', 'comprehensive', 'study'));
 
 create index if not exists idx_test_sessions_user_created
   on public.test_sessions (user_id, created_at desc);
@@ -95,7 +97,7 @@ create table if not exists public.anonymous_stats (
   age_group text,
   context_tag text not null default 'normal',
   subjective_energy smallint check (subjective_energy is null or subjective_energy between 1 and 5),
-  test_mode text not null check (test_mode in ('quick', 'comprehensive')),
+  test_mode text not null check (test_mode in ('quick', 'comprehensive', 'study')),
   test_version text not null,
   duration_sec integer check (duration_sec is null or duration_sec between 0 and 3600),
   stability_level text check (stability_level is null or stability_level in ('stable', 'moderate', 'unstable')),
@@ -104,6 +106,8 @@ create table if not exists public.anonymous_stats (
 
 alter table public.anonymous_stats add column if not exists age_group text;
 alter table public.anonymous_stats add column if not exists subjective_energy smallint check (subjective_energy is null or subjective_energy between 1 and 5);
+alter table public.anonymous_stats drop constraint if exists anonymous_stats_test_mode_check;
+alter table public.anonymous_stats add constraint anonymous_stats_test_mode_check check (test_mode in ('quick', 'comprehensive', 'study'));
 
 create index if not exists idx_anonymous_stats_energy
   on public.anonymous_stats (test_version, subjective_energy);

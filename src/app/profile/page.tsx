@@ -18,6 +18,7 @@ import {
   USER_CATEGORY_LABELS,
 } from "@/types";
 import {
+  getAllSessions,
   getUserProfile,
   saveUserProfile,
   clearUserProfile,
@@ -25,6 +26,7 @@ import {
   saveLocalSettings,
   getOrCreateAnonymousClientId,
 } from "@/lib/storage";
+import { buildDashboardAnalytics } from "@/lib/analytics";
 import { getSupabaseClient } from "@/lib/supabase";
 
 const CATEGORY_OPTIONS: UserCategory[] = [
@@ -55,6 +57,19 @@ export default function ProfilePage() {
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const [anonymousStatsOptIn, setAnonymousStatsOptIn] = useState(true);
   const [anonymousIdShort, setAnonymousIdShort] = useState("");
+  const [summaryStats, setSummaryStats] = useState<{
+    averageScore: number | null;
+    latestDelta: number | null;
+    totalCount: number;
+    bestHour: number | null;
+    bestHourAvg: number | null;
+  }>({
+    averageScore: null,
+    latestDelta: null,
+    totalCount: 0,
+    bestHour: null,
+    bestHourAvg: null,
+  });
   const [statusMessage, setStatusMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -77,6 +92,17 @@ export default function ProfilePage() {
     setAnonymousStatsOptIn(settings.anonymousStatsOptIn);
     const anonId = getOrCreateAnonymousClientId();
     setAnonymousIdShort(anonId.slice(-6));
+
+    const analytics = buildDashboardAnalytics(getAllSessions(), {
+      modeFilter: "all",
+    });
+    setSummaryStats({
+      averageScore: analytics.averageScore,
+      latestDelta: analytics.latestDelta,
+      totalCount: analytics.totalCount,
+      bestHour: analytics.bestHour?.hour ?? null,
+      bestHourAvg: analytics.bestHour?.averageScore ?? null,
+    });
 
     const supabase = getSupabaseClient();
     if (supabase) {
@@ -160,7 +186,7 @@ export default function ProfilePage() {
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold flex items-center gap-2">
           <User className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-          <span>設定</span>
+          <span>ユーザー情報</span>
         </h1>
         {hasExistingProfile && (
           <button
@@ -172,6 +198,57 @@ export default function ProfilePage() {
             <span>初期化</span>
           </button>
         )}
+      </div>
+
+      {/* あなたの記録サマリー（平均スコア・計測回数・ベスト時刻） */}
+      <div className="grid grid-cols-3 gap-2.5">
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-sm">
+          <div className="text-[11px] text-gray-400">平均スコア</div>
+          <div className="flex items-baseline gap-1 mt-0.5">
+            <span className="text-2xl font-extrabold text-blue-600 dark:text-blue-400">
+              {summaryStats.averageScore ?? "-"}
+            </span>
+            {summaryStats.averageScore !== null && (
+              <span className="text-[11px] text-gray-400">点</span>
+            )}
+          </div>
+          {summaryStats.latestDelta !== null && (
+            <div
+              className={`text-[11px] font-semibold ${
+                summaryStats.latestDelta >= 0
+                  ? "text-green-600 dark:text-green-400"
+                  : "text-red-500 dark:text-red-400"
+              }`}
+            >
+              前回比 {summaryStats.latestDelta >= 0 ? "+" : ""}
+              {summaryStats.latestDelta}
+            </div>
+          )}
+        </div>
+
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-sm">
+          <div className="text-[11px] text-gray-400">計測回数</div>
+          <div className="flex items-baseline gap-1 mt-0.5">
+            <span className="text-2xl font-extrabold text-gray-900 dark:text-white">
+              {summaryStats.totalCount}
+            </span>
+            <span className="text-[11px] text-gray-400">回</span>
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-sm">
+          <div className="text-[11px] text-gray-400">ベスト時刻</div>
+          <div className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
+            {summaryStats.bestHour !== null
+              ? `${summaryStats.bestHour}時台`
+              : "-"}
+          </div>
+          {summaryStats.bestHourAvg !== null && (
+            <div className="text-[11px] text-gray-400">
+              平均 {summaryStats.bestHourAvg}点
+            </div>
+          )}
+        </div>
       </div>
 
       <form

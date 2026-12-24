@@ -6,6 +6,8 @@ import {
   SubjectiveEnergy,
   SUBJECTIVE_ENERGY_LEVELS,
   SUBJECTIVE_ENERGY_LABELS,
+  LapseReason,
+  LAPSE_REASON_LABELS,
 } from "@/types";
 import { isCurrentVersionSession } from "@/lib/storage";
 import { evaluateSubjectiveGap } from "@/lib/score";
@@ -34,12 +36,37 @@ export interface HeatmapCell {
   averageScore: number | null;
 }
 
+export type DominantGapKind =
+  | "underestimated"
+  | "overestimated"
+  | "aligned"
+  | "mixed";
+
+export interface GapHeatmapCell {
+  dayIndex: number; // 0: 日 〜 6: 土
+  dayLabel: string;
+  hour: number; // 0〜23
+  count: number;
+  averageScore: number | null;
+  averageEnergy: number | null;
+  underestimatedCount: number;
+  overestimatedCount: number;
+  alignedCount: number;
+  dominantGap: DominantGapKind | null;
+}
+
 export interface TrendPoint {
   id: string;
   label: string;
   fullDateLabel: string;
   score: number;
-  testMode: "quick" | "comprehensive";
+  testMode: "quick" | "comprehensive" | "study";
+}
+
+export interface LapseReasonStat {
+  reason: LapseReason;
+  label: string;
+  count: number;
 }
 
 export interface EnergyLevelStat {
@@ -67,6 +94,8 @@ export interface DashboardAnalytics {
   daysOfWeek: DayOfWeekStat[];
   heatmapCells: HeatmapCell[];
   filledHeatmapCells: number;
+  gapHeatmapCells: GapHeatmapCell[];
+  filledGapHeatmapCells: number;
   trend: TrendPoint[];
   subScoreAverages: SubTestScore | null;
   bestHour: HourStat | null;
@@ -74,6 +103,7 @@ export interface DashboardAnalytics {
   insightMessage: string;
   energyStats: EnergyLevelStat[];
   gapSummary: SubjectiveGapSummary;
+  lapseReasonStats: LapseReasonStat[];
 }
 
 // 月曜始まりで並べる（1:月, 2:火, 3:水, 4:木, 5:金, 6:土, 0:日）
@@ -247,7 +277,7 @@ function roundAvg(values: number[]): number | null {
 }
 
 export interface AnalyticsFilterOptions {
-  modeFilter: "comprehensive" | "all";
+  modeFilter: "comprehensive" | "study" | "all";
   maxTrendPoints?: number;
 }
 
@@ -267,7 +297,11 @@ export function buildDashboardAnalytics(
   const targetSessions = allSessions
     .filter(isCurrentVersionSession)
     .filter((s) =>
-      modeFilter === "comprehensive" ? s.testMode === "comprehensive" : true
+      modeFilter === "comprehensive"
+        ? s.testMode === "comprehensive"
+        : modeFilter === "study"
+        ? s.testMode === "study"
+        : true
     );
 
   const chronological = [...targetSessions].sort(
@@ -291,6 +325,16 @@ export function buildDashboardAnalytics(
 
   // 曜日×時刻2次元バケット（"day_hour"）
   const dayHourBuckets: Record<string, number[]> = {};
+  const dayHourGapBuckets: Record<
+    string,
+    {
+      scores: number[];
+      energies: number[];
+      underestimatedCount: number;
+      overestimatedCount: number;
+      alignedCount: number;
+    }
+  > = {};
 
   // 元気度（1〜5）バケットと主観ギャップ集計
   const energyBuckets: Record<SubjectiveEnergy, number[]> = {
@@ -303,6 +347,8 @@ export function buildDashboardAnalytics(
   let underestimatedCount = 0;
   let overestimatedCount = 0;
   let alignedCount = 0;
+
+  const lapseCounts: Partial<Record<LapseReason, number>> = {};
 
   for (const session of chronological) {
     const dt = new Date(session.createdAt);
@@ -325,6 +371,30 @@ export function buildDashboardAnalytics(
       if (gap.type === "underestimated") underestimatedCount++;
       else if (gap.type === "overestimated") overestimatedCount++;
       else alignedCount++;
+
+      if (!dayHourGapBuckets[key]) {
+        dayHourGapBuckets[key] = {
+          scores: [],
+          energies: [],
+          underestimatedCount: 0,
+          overestimatedCount: 0,
+          alignedCount: 0,
+        };
+      }
+      dayHourGapBuckets[key].scores.push(session.totalScore);
+      dayHourGapBuckets[key].energies.push(session.subjectiveEnergy);
+      if (gap.type === "underestimated") {
+        dayHourGapBuckets[key].underestimatedCount++;
+      } else if (gap.type === "overestimated") {
+        dayHourGapBuckets[key].overestimatedCount++;
+      } else {
+        dayHourGapBuckets[key].alignedCount++;
+      }
+    }
+
+    if (session.lapseReason) {
+      lapseCounts[session.lapseReason] =
+        (lapseCounts[session.lapseReason] ?? 0) + 1;
     }
   }
 
@@ -352,9 +422,13 @@ export function buildDashboardAnalytics(
 
   const heatmapCells: HeatmapCell[] = [];
   let filledHeatmapCells = 0;
+  const gapHeatmapCells: GapHeatmapCell[] = [];
+  let filledGapHeatmapCells = 0;
+
   for (const hour of HOURS_24) {
     for (const day of DAY_ORDER) {
-      const scores = dayHourBuckets[`${day.dayIndex}_${hour}`] ?? [];
+      const dhKey = `${day.dayIndex}_${hour}`;
+      const scores = dayHourBuckets[dhKey] ?? [];
       if (scores.length > 0) filledHeatmapCells++;
       heatmapCells.push({
         dayIndex: day.dayIndex,
@@ -363,6 +437,58 @@ export function buildDashboardAnalytics(
         count: scores.length,
         averageScore: roundAvg(scores),
       });
+
+      const gb = dayHourGapBuckets[dhKey];
+      if (!gb || gb.scores.length === 0) {
+        gapHeatmapCells.push({
+          dayIndex: day.dayIndex,
+          dayLabel: day.label,
+          hour,
+          count: 0,
+          averageScore: null,
+          averageEnergy: null,
+          underestimatedCount: 0,
+          overestimatedCount: 0,
+          alignedCount: 0,
+          dominantGap: null,
+        });
+      } else {
+        filledGapHeatmapCells++;
+        const avgEnergy =
+          Math.round(
+            (gb.energies.reduce((s, v) => s + v, 0) / gb.energies.length) * 10
+          ) / 10;
+        let dominantGap: DominantGapKind = "aligned";
+        if (
+          gb.underestimatedCount > 0 &&
+          gb.overestimatedCount > 0 &&
+          gb.underestimatedCount === gb.overestimatedCount
+        ) {
+          dominantGap = "mixed";
+        } else if (
+          gb.underestimatedCount > gb.overestimatedCount &&
+          gb.underestimatedCount >= gb.alignedCount
+        ) {
+          dominantGap = "underestimated";
+        } else if (
+          gb.overestimatedCount > gb.underestimatedCount &&
+          gb.overestimatedCount >= gb.alignedCount
+        ) {
+          dominantGap = "overestimated";
+        }
+        gapHeatmapCells.push({
+          dayIndex: day.dayIndex,
+          dayLabel: day.label,
+          hour,
+          count: gb.scores.length,
+          averageScore: roundAvg(gb.scores),
+          averageEnergy: avgEnergy,
+          underestimatedCount: gb.underestimatedCount,
+          overestimatedCount: gb.overestimatedCount,
+          alignedCount: gb.alignedCount,
+          dominantGap,
+        });
+      }
     }
   }
 
@@ -378,7 +504,12 @@ export function buildDashboardAnalytics(
       label: `${m}/${d}`,
       fullDateLabel: `${m}/${d} ${hh}:${mm}`,
       score: s.totalScore,
-      testMode: s.testMode === "comprehensive" ? "comprehensive" : "quick",
+      testMode:
+        s.testMode === "comprehensive"
+          ? "comprehensive"
+          : s.testMode === "study"
+          ? "study"
+          : "quick",
     };
   });
 
@@ -458,7 +589,7 @@ export function buildDashboardAnalytics(
       bestHour.hour !== worstHour.hour
     ) {
       const gap = bestHour.averageScore - worstHour.averageScore;
-      insightMessage = `最も集中力が高いのは「${bestHour.hour}時台（平均${bestHour.averageScore}点）」、低下しやすいのは「${worstHour.hour}時台（平均${worstHour.averageScore}点）」です（差${gap}点）。重い課題は${bestHour.hour}時台に配置するのが効果的です。`;
+      insightMessage = `最も集中力が高いのは「${bestHour.hour}時台（平均${bestHour.averageScore}点）」、崩れやすいのは「${worstHour.hour}時台（平均${worstHour.averageScore}点）」です（差${gap}点）。`;
     } else {
       insightMessage = `現在の記録は「${bestHour.hour}時台」に集中しています（平均${bestHour.averageScore}点）。別の時刻でも計測すると自分の波が比較できます。`;
     }
@@ -527,6 +658,16 @@ export function buildDashboardAnalytics(
     insightMessage: gapInsightMessage,
   };
 
+  const lapseReasonStats: LapseReasonStat[] = (
+    Object.entries(lapseCounts) as [LapseReason, number][]
+  )
+    .map(([reason, count]) => ({
+      reason,
+      label: LAPSE_REASON_LABELS[reason],
+      count,
+    }))
+    .sort((a, b) => b.count - a.count);
+
   return {
     totalCount: targetSessions.length,
     averageScore,
@@ -537,6 +678,8 @@ export function buildDashboardAnalytics(
     daysOfWeek,
     heatmapCells,
     filledHeatmapCells,
+    gapHeatmapCells,
+    filledGapHeatmapCells,
     trend,
     subScoreAverages,
     bestHour,
@@ -544,5 +687,6 @@ export function buildDashboardAnalytics(
     insightMessage,
     energyStats,
     gapSummary,
+    lapseReasonStats,
   };
 }
